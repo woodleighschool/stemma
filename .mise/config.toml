@@ -18,6 +18,7 @@ lockfile = true
 
 [monorepo]
 config_roots = ["docs"]
+lockfile = false
 
 [tasks.deps]
 run = "go mod download"
