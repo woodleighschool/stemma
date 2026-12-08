@@ -1,6 +1,6 @@
 module github.com/woodleighschool/stemma
 
-go 1.27.1
+go 1.27.4
 
 ignore node_modules/
 
@@ -29,7 +29,7 @@ require (
 	github.com/invopop/jsonschema v0.14.0
 	github.com/jackmordaunt/icns/v4 v4.2.0
 	github.com/jferrl/go-githubauth v1.12.0
-	github.com/kaptinlin/jsonschema v0.9.11
+	github.com/kaptinlin/jsonschema v0.9.12
 	github.com/klauspost/compress v1.20.5
 	github.com/mattn/go-runewidth v0.0.31
 	github.com/mholt/archives v0.1.5
