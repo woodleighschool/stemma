@@ -1,5 +1,78 @@
 # Changelog
 
+## [0.13.0](https://github.com/woodleighschool/stemma/compare/v0.12.4...v0.13.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* report reviewed inputs and destination changes as resources finish
+* **validate:** check configuration only
+
+### Features
+
+* **cache:** check stored content once and on request ([5d75641](https://github.com/woodleighschool/stemma/commit/5d7564158ebfd31e4eb33e3ae123e225b4649b5d))
+* **progress:** report archive and inspection work ([7a6a046](https://github.com/woodleighschool/stemma/commit/7a6a046f6b885cbd1bd43bdf4e38d1660d015eda))
+* report reviewed inputs and destination changes as resources finish ([b6049ad](https://github.com/woodleighschool/stemma/commit/b6049ad68310168392cdaed18f2a00056986a0f2))
+* **report:** explain publication changes and package pruning ([a671223](https://github.com/woodleighschool/stemma/commit/a671223d08b719c0efdc2ecbff7d0c7c250e2257))
+* **validate:** check configuration only ([fa18987](https://github.com/woodleighschool/stemma/commit/fa18987fdad21c711098ec7b76f993c4cfdd4ffe))
+
+
+### Bug Fixes
+
+* **apple:** verify file-backed bundle signatures ([ae22c78](https://github.com/woodleighschool/stemma/commit/ae22c7882fb328caf0284b8e404dce7caa34a3fa))
+* **deps:** sync the module graph for upstream Relic ([a9987d0](https://github.com/woodleighschool/stemma/commit/a9987d06279acbdaecfc7bc8b37b5b1ff4c85ada))
+* **engine:** reconcile ready destinations during preparation ([e9c71bf](https://github.com/woodleighschool/stemma/commit/e9c71bfa35d082480ea52b78affdd6f77842d029))
+* **go:** update azure-sdk-for-go monorepo ([#365](https://github.com/woodleighschool/stemma/issues/365)) ([08da688](https://github.com/woodleighschool/stemma/commit/08da688c778feca0a2a70e31191c65a34805ad49))
+* **go:** update module cel.dev/cel-go (v0.33.2 → v0.33.4) ([#326](https://github.com/woodleighschool/stemma/issues/326)) ([49b37d2](https://github.com/woodleighschool/stemma/commit/49b37d29c2d0d532d276bac29b7847cd7db45382))
+* **go:** update module github.com/bmatcuk/doublestar/v4 (v4.10.4 → v4.10.7) ([#339](https://github.com/woodleighschool/stemma/issues/339)) ([fddb31e](https://github.com/woodleighschool/stemma/commit/fddb31e009f6d0909dde1ea8ad2b69a091ce8674))
+* **go:** update module github.com/charmbracelet/bubbletea (v1.3.10 → v1.3.11) ([#359](https://github.com/woodleighschool/stemma/issues/359)) ([e3e10d1](https://github.com/woodleighschool/stemma/commit/e3e10d14aa0476badeb03026ebd4094fd7632110))
+* **go:** update module github.com/deploymenttheory/go-sdk-jamfpro-v2 (v0.17.0 → v0.18.0) ([#337](https://github.com/woodleighschool/stemma/issues/337)) ([51a1bdf](https://github.com/woodleighschool/stemma/commit/51a1bdf535e46c2bb91f00c8dd180d5f61dd1596))
+* **go:** update module github.com/go-git/go-git/v6 (v6.0.0-beta.1 → v6.0.0-beta.2) ([#366](https://github.com/woodleighschool/stemma/issues/366)) ([b195fde](https://github.com/woodleighschool/stemma/commit/b195fde89091a70d28519fcb27fc817b0a4009e1))
+* **go:** update module github.com/golang-jwt/jwt/v5 (v5.3.1 → v5.4.0) ([#364](https://github.com/woodleighschool/stemma/issues/364)) ([184609a](https://github.com/woodleighschool/stemma/commit/184609a115038976fa3f128c22f62afc89f53cc1))
+* **go:** update module github.com/hydazz/relic/v8 (eefb65e → 02c54d5) ([#356](https://github.com/woodleighschool/stemma/issues/356)) ([7ea82a1](https://github.com/woodleighschool/stemma/commit/7ea82a18f108aa1dafd7171c77b6fd821685e035))
+* **go:** update module github.com/kaptinlin/jsonschema (v0.9.10 → v0.9.11) ([#371](https://github.com/woodleighschool/stemma/issues/371)) ([8a4eb64](https://github.com/woodleighschool/stemma/commit/8a4eb64b7c0f71b703aa258e61522f0d722577da))
+* **go:** update module github.com/kaptinlin/jsonschema (v0.9.11 → v0.9.12) ([#375](https://github.com/woodleighschool/stemma/issues/375)) ([dc0dae2](https://github.com/woodleighschool/stemma/commit/dc0dae21abd700d0985e5a99338582c7d7d113ef))
+* **go:** update module github.com/kaptinlin/jsonschema (v0.9.12 → v0.9.14) ([#399](https://github.com/woodleighschool/stemma/issues/399)) ([dc74922](https://github.com/woodleighschool/stemma/commit/dc749228fa1c2909e298f533167ca2fe009ad04f))
+* **go:** update module github.com/klauspost/compress (v1.20.4 → v1.20.5) ([#335](https://github.com/woodleighschool/stemma/issues/335)) ([536f390](https://github.com/woodleighschool/stemma/commit/536f39049713f2b59cdd1fa9f76a3ef76a1b206c))
+* **go:** update module github.com/mattn/go-runewidth (v0.0.31 → v0.0.32) ([#387](https://github.com/woodleighschool/stemma/issues/387)) ([40a91cf](https://github.com/woodleighschool/stemma/commit/40a91cfc3f4d432676d7a11695614e18eeed82d9))
+* **go:** update module github.com/microsoft/kiota-abstractions-go (v1.12.1 → v1.12.2) ([#327](https://github.com/woodleighschool/stemma/issues/327)) ([ebd675c](https://github.com/woodleighschool/stemma/commit/ebd675c7cb020f173671c6fbf9693157b84a96c0))
+* **go:** update module github.com/microsoft/kiota-abstractions-go (v1.12.2 → v1.12.3) ([#351](https://github.com/woodleighschool/stemma/issues/351)) ([7f25a96](https://github.com/woodleighschool/stemma/commit/7f25a96ee318bcdaa29a45cb4a8225ff82d7e0ee))
+* **go:** update module github.com/microsoft/kiota-abstractions-go (v1.12.3 → v1.12.4) ([#381](https://github.com/woodleighschool/stemma/issues/381)) ([5795335](https://github.com/woodleighschool/stemma/commit/5795335d384263b1796c7a40abe55548dde90622))
+* **go:** update module github.com/microsoft/kiota-http-go (v1.6.1 → v1.7.0) ([#331](https://github.com/woodleighschool/stemma/issues/331)) ([a1862e1](https://github.com/woodleighschool/stemma/commit/a1862e1e9ccc6e8a7312716349f8c109e93b1999))
+* **go:** update module github.com/microsoft/kiota-http-go (v1.7.0 → v1.7.1) ([#352](https://github.com/woodleighschool/stemma/issues/352)) ([bb75301](https://github.com/woodleighschool/stemma/commit/bb753017f0e231622a00f540eab7c94b5b789e98))
+* **go:** update module github.com/microsoft/kiota-http-go (v1.7.1 → v1.7.2) ([#382](https://github.com/woodleighschool/stemma/issues/382)) ([168a773](https://github.com/woodleighschool/stemma/commit/168a7734227526b414328d7d8634289b597ec327))
+* **go:** update module github.com/microsoft/kiota-serialization-form-go (v1.1.7 → v1.1.8) ([#328](https://github.com/woodleighschool/stemma/issues/328)) ([8c14deb](https://github.com/woodleighschool/stemma/commit/8c14deb1bb5e432a6f43d9a6f35096aee7c746b6))
+* **go:** update module github.com/microsoft/kiota-serialization-form-go (v1.1.8 → v1.1.9) ([#383](https://github.com/woodleighschool/stemma/issues/383)) ([09c3afe](https://github.com/woodleighschool/stemma/commit/09c3afe2ec58da0bd71fd0330f10c7f114a2cbad))
+* **go:** update module github.com/microsoft/kiota-serialization-json-go (v1.1.5 → v1.1.6) ([#353](https://github.com/woodleighschool/stemma/issues/353)) ([642d934](https://github.com/woodleighschool/stemma/commit/642d93419a82ee91118a153a5ca0d713affa76bf))
+* **go:** update module github.com/microsoft/kiota-serialization-json-go (v1.1.6 → v1.1.7) ([#384](https://github.com/woodleighschool/stemma/issues/384)) ([239a63b](https://github.com/woodleighschool/stemma/commit/239a63b8ffd3e1d0c642a567f0311444023c5d49))
+* **go:** update module github.com/microsoft/kiota-serialization-multipart-go (v1.1.5 → v1.1.6) ([#312](https://github.com/woodleighschool/stemma/issues/312)) ([3a1db3d](https://github.com/woodleighschool/stemma/commit/3a1db3d14f909958c4a00503b9c028a8662c0e5c))
+* **go:** update module github.com/microsoft/kiota-serialization-multipart-go (v1.1.6 → v1.1.7) ([#329](https://github.com/woodleighschool/stemma/issues/329)) ([d873dc1](https://github.com/woodleighschool/stemma/commit/d873dc1992b9eace2115b2ec6bc72cc166035eb9))
+* **go:** update module github.com/microsoft/kiota-serialization-text-go (v1.1.7 → v1.1.8) ([#330](https://github.com/woodleighschool/stemma/issues/330)) ([a11ba16](https://github.com/woodleighschool/stemma/commit/a11ba1649481df62c3c7eb4f75b3886b7bc56020))
+* **go:** update module github.com/modelcontextprotocol/go-sdk (0fa5e84 → ed66761) ([#318](https://github.com/woodleighschool/stemma/issues/318)) ([6475666](https://github.com/woodleighschool/stemma/commit/6475666ecd19ddf73adb5ac746c55afcf3420df5))
+* **go:** update module github.com/modelcontextprotocol/go-sdk (328036e → 0fa5e84) ([#314](https://github.com/woodleighschool/stemma/issues/314)) ([f28225c](https://github.com/woodleighschool/stemma/commit/f28225c08e61a99f53bf0f6fdb99f73864081a7c))
+* **go:** update module github.com/modelcontextprotocol/go-sdk (v1.8.1-0.20261116114129-ed667612c119 → v1.9.0-pre.1) ([#323](https://github.com/woodleighschool/stemma/issues/323)) ([9bd68d7](https://github.com/woodleighschool/stemma/commit/9bd68d7f90a7e587d2657a53572e5b94b18d0dd6))
+* **go:** update module github.com/modelcontextprotocol/go-sdk (v1.9.0 → v1.9.1) ([#378](https://github.com/woodleighschool/stemma/issues/378)) ([77b0066](https://github.com/woodleighschool/stemma/commit/77b00662df400519e9f9eabef087bc9e943f21c4))
+* **go:** update module github.com/modelcontextprotocol/go-sdk (v1.9.0-pre.1 → v1.9.0) ([#360](https://github.com/woodleighschool/stemma/issues/360)) ([cab37c7](https://github.com/woodleighschool/stemma/commit/cab37c7bcafdd47a382d81509e74d51b459050b8))
+* **go:** update module github.com/ncruces/go-sqlite3 (v0.37.0 → v0.38.0) ([#338](https://github.com/woodleighschool/stemma/issues/338)) ([d9a5b15](https://github.com/woodleighschool/stemma/commit/d9a5b1581733aa405eb365eaa75ba0fb5e577630))
+* **go:** update module github.com/ncruces/go-sqlite3 (v0.38.0 → v0.38.1) ([#348](https://github.com/woodleighschool/stemma/issues/348)) ([acb5d88](https://github.com/woodleighschool/stemma/commit/acb5d88935444dd02b360635789ba9c5ec2b1e0d))
+* **go:** update module github.com/ncruces/go-sqlite3 (v0.38.1 → v0.38.2) ([#361](https://github.com/woodleighschool/stemma/issues/361)) ([ac558b2](https://github.com/woodleighschool/stemma/commit/ac558b214cc61e5b58c7e268de6021dfb9f744ac))
+* **go:** update module github.com/oras-project/oras-go/v3 (v3.0.0 → v3.1.0) ([#368](https://github.com/woodleighschool/stemma/issues/368)) ([7b894a5](https://github.com/woodleighschool/stemma/commit/7b894a59837965482de9c2c5e7bbae9eeff30634))
+* **go:** update module github.com/sassoftware/relic/v8 (v8.2.0 → v8.3.0) ([#373](https://github.com/woodleighschool/stemma/issues/373)) ([d0053b1](https://github.com/woodleighschool/stemma/commit/d0053b1abbc12b235f5af6603bcc5dfd869c1715))
+* **go:** update module github.com/sassoftware/relic/v8 (v8.3.0 → v8.3.1) ([#394](https://github.com/woodleighschool/stemma/issues/394)) ([73aacd4](https://github.com/woodleighschool/stemma/commit/73aacd418369e33405f4c05bfd49b8da3295a445))
+* **go:** update module github.com/sergi/go-diff (v1.4.0 → v1.4.4) ([#320](https://github.com/woodleighschool/stemma/issues/320)) ([bf13f20](https://github.com/woodleighschool/stemma/commit/bf13f20a69d3692ad6006acd5baf5b23f1613d23))
+* **go:** update module github.com/sergi/go-diff (v1.4.4 → v1.4.5) ([#322](https://github.com/woodleighschool/stemma/issues/322)) ([b1531cd](https://github.com/woodleighschool/stemma/commit/b1531cdb89b3998c271be11d4c0cfffb35352ad7))
+* **go:** update module github.com/ulikunitz/xz (v0.5.17 → v0.5.18) ([#355](https://github.com/woodleighschool/stemma/issues/355)) ([bd6f3b8](https://github.com/woodleighschool/stemma/commit/bd6f3b8f873274295bfa0c9df08c3ae28fd98431))
+* **go:** update module golang.org/x/image (v0.48.0 → v0.49.0) ([#391](https://github.com/woodleighschool/stemma/issues/391)) ([41d5f92](https://github.com/woodleighschool/stemma/commit/41d5f9200def64043d56eff9cb21f82c17946c32))
+* **go:** update module golang.org/x/net (v0.62.0 → v0.63.0) ([#332](https://github.com/woodleighschool/stemma/issues/332)) ([4543b80](https://github.com/woodleighschool/stemma/commit/4543b80a82e2473f587f93707a6fc54004683841))
+* **go:** update module golang.org/x/net (v0.63.0 → v0.65.0) ([#388](https://github.com/woodleighschool/stemma/issues/388)) ([d3b3249](https://github.com/woodleighschool/stemma/commit/d3b32498a15b13d08a3abd0efab8e725f05d375b))
+
+
+### Performance Improvements
+
+* **intune:** package leased content without snapshots ([fe887b3](https://github.com/woodleighschool/stemma/commit/fe887b3bdf403de21c0c446232361d1b04868a2f))
+* read cached content in place instead of copying it ([bed49b2](https://github.com/woodleighschool/stemma/commit/bed49b2a5dab906696236ef3ea2f24df9492718d))
+* **source:** hash unchanged local inputs without rewriting them ([1b75dc9](https://github.com/woodleighschool/stemma/commit/1b75dc9106f139a82cdf09a89eb0e8e97a0d3587))
+
 ## [0.12.4](https://github.com/woodleighschool/stemma/compare/v0.12.3...v0.12.4) (2026-11-11)
 
 
