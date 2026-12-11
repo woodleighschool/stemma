@@ -24,7 +24,7 @@ Guidance for agents and humans working in this repository. This file is self-con
 
 ## Repository tooling
 
-- Mise owns tools and commands. Run `mise tasks` and read `.mise/config.toml` before choosing task names or invoking bare tools.
+- Mise owns tools and commands. Run `mise tasks` and read `.mise.toml` before choosing task names or invoking bare tools.
 - Lefthook extends the shared organisation configuration. Read `.lefthook.toml` and use `lefthook dump` when merged hook behaviour matters; local hooks contain only repository-specific additions.
 - Run focused checks while working, then the relevant repository format, lint, test, build, generation, workflow, packaging, and security tasks before calling the work complete.
 - Treat generated files, schemas, lockfiles, release metadata, and package assets as part of the contract that produces them.
