@@ -49,7 +49,7 @@ require (
 	github.com/oras-project/oras-go/v3 v3.1.0
 	github.com/pb33f/ordered-map/v2 v2.3.2
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
-	github.com/sassoftware/relic/v8 v8.3.0
+	github.com/sassoftware/relic/v8 v8.3.1
 	github.com/sergi/go-diff v1.4.5
 	github.com/smallstep/pkcs7 v0.2.3
 	github.com/spf13/cobra v1.10.2
