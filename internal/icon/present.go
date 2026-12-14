@@ -80,6 +80,9 @@ func Present(ctx context.Context, subject Subject, options Options) ([]byte, Pre
 	if size == 0 {
 		size = Size
 	}
+	if size < minEdge || size > maxEdge {
+		return nil, Glassy, fmt.Errorf("icon size must be between %d and %d pixels", minEdge, maxEdge)
+	}
 	data, err := glassy(ctx, subject, size, options.Workspace)
 	return data, Glassy, err
 }

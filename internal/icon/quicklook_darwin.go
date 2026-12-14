@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/deploymenttheory/go-bindings-macosplatform/bindings/frameworks/corefoundation"
+	"github.com/deploymenttheory/go-bindings-macosplatform/bindings/frameworks/coregraphics"
 	"github.com/deploymenttheory/go-bindings-macosplatform/bindings/frameworks/imageio"
 	ql "github.com/deploymenttheory/go-bindings-macosplatform/bindings/frameworks/quicklookthumbnailing"
 	"github.com/deploymenttheory/go-bindings-macosplatform/bindings/runtime/obj"
@@ -12,16 +13,22 @@ import (
 	"github.com/ebitengine/purego/objc"
 )
 
-// quickLookPNG has Quick Look draw the icon of source at size pixels and
-// returns it as PNG.
+// Quick Look chooses artwork by point size and backing scale. A 512-point
+// request at 1x can get a different frame from the 256-point Retina icon.
+func iconRequest(source string, pixels int) *ql.ThumbnailGenerationRequest {
+	const scale = 2
+	points := float64(pixels) / scale
+	return ql.NewThumbnailGenerationRequestWithFileAtURLSizeScaleRepresentationTypes(
+		source, corefoundation.CGSize{Width: points, Height: points}, scale,
+		ql.ThumbnailGenerationRequestRepresentationTypeIcon,
+	).WithIconMode(true)
+}
+
 func quickLookPNG(ctx context.Context, source string, size int) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	request := ql.NewThumbnailGenerationRequestWithFileAtURLSizeScaleRepresentationTypes(
-		source, corefoundation.CGSize{Width: float64(size), Height: float64(size)}, 1,
-		ql.ThumbnailGenerationRequestRepresentationTypeIcon,
-	).WithIconMode(true)
+	request := iconRequest(source, size)
 	generator := ql.SharedGenerator()
 	// Stops the work a cancelled context abandons; a no-op once Quick Look is done.
 	defer generator.CancelRequest(request)
@@ -54,6 +61,10 @@ func quickLookPNG(ctx context.Context, source string, size int) ([]byte, error) 
 	if bitmap.IsNil() {
 		return nil, errors.New("quick look returned no bitmap")
 	}
+	bitmap, err := sizeIcon(bitmap, size)
+	if err != nil {
+		return nil, err
+	}
 	buffer := corefoundation.CFDataCreateMutable(corefoundation.CFAllocatorRef{}, 0)
 	format := corefoundation.CFStringCreateWithCString(corefoundation.CFAllocatorRef{}, "public.png", int(corefoundation.KCFStringEncodingUTF8))
 	destination := imageio.CGImageDestinationCreateWithData(buffer, format, 1, corefoundation.CFDictionaryRef{})
@@ -69,4 +80,26 @@ func quickLookPNG(ctx context.Context, source string, size int) ([]byte, error) 
 		return nil, errors.New("quick look returned no PNG data")
 	}
 	return data, nil
+}
+
+// Quick Look rounds up to a supported representation. Preserve its pixel
+// format and colour space, including extended-range icons, when resizing.
+func sizeIcon(bitmap coregraphics.CGImageRef, size int) (coregraphics.CGImageRef, error) {
+	if coregraphics.CGImageGetWidth(bitmap) == size && coregraphics.CGImageGetHeight(bitmap) == size {
+		return bitmap, nil
+	}
+	canvas := coregraphics.CGBitmapContextCreate(nil, size, size,
+		coregraphics.CGImageGetBitsPerComponent(bitmap), 0,
+		coregraphics.CGImageGetColorSpace(bitmap), coregraphics.CGImageGetBitmapInfo(bitmap))
+	if canvas.IsNil() {
+		return coregraphics.CGImageRef{}, errors.New("cannot create icon bitmap context")
+	}
+	coregraphics.CGContextSetInterpolationQuality(canvas, coregraphics.KCGInterpolationHigh)
+	rect := corefoundation.CGRect{Size: corefoundation.CGSize{Width: float64(size), Height: float64(size)}}
+	coregraphics.CGContextDrawImage(canvas, rect, bitmap)
+	resized := coregraphics.CGBitmapContextCreateImage(canvas)
+	if resized.IsNil() {
+		return coregraphics.CGImageRef{}, errors.New("cannot resize icon bitmap")
+	}
+	return resized, nil
 }

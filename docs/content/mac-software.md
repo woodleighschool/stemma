@@ -419,19 +419,20 @@ across the catalog is safe. `--force` replaces them.
 Both presentations select the file named by `CFBundleIconFile`, adding `.icns`
 when the declaration omits an extension.
 
-`glassy`, the default on a Mac, uses the macOS renderer at 512 pixels; `--size`
-changes the edge. It stages the declared icon, `Info.plist`, `PkgInfo` when present,
+`glassy`, the default on a Mac, requests a 256-point Retina icon at 2× scale.
+`--size` sets the output edge in pixels (128–1024, default 512). Stemma keeps
+the 2× scale and resizes the result if Quick Look rounds up to a larger icon.
+
+Stemma stages the declared icon, `Info.plist`, `PkgInfo` when present,
 and `Assets.car` when `CFBundleIconName` declares an asset-backed icon. The renderer
 selects the artwork from those resources. A small native Mach-O marker prevents
 missing-executable badges; vendor executables and their symlink targets are never
 extracted or run. Applications with only a named asset icon do not require an ICNS
 fallback. Missing artwork reports `no artwork`.
 
-Output size can change the macOS presentation, not just its resolution. For some
-applications, 256 pixels produces the expected app icon while 512 pixels adds a
-grey frame around the artwork. If the result looks wrong, compare sizes with
-`stemma icon MacSoftware/<name> --force --size 256`. Review the generated image;
-a larger size does not necessarily produce a better match to Finder.
+macOS can choose different artwork or add a grey frame at larger point sizes.
+If the result looks wrong, compare it with a smaller rendering using
+`stemma icon MacSoftware/<name> --force --size 256`.
 
 `raw`, the default elsewhere, decodes the declared ICNS or raster icon and writes
 its largest artwork as PNG. ICNS supports PNG, JPEG 2000, planar colour and indexed

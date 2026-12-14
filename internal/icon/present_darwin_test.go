@@ -8,6 +8,32 @@ import (
 	"testing"
 )
 
+func TestGlassyRequestsRetinaIcon(t *testing.T) {
+	request := iconRequest("/System/Applications/TextEdit.app", Size)
+	if points, scale := request.Size(), request.Scale(); points.Width != 256 || points.Height != 256 || scale != 2 {
+		t.Fatalf("default request: %v points at %gx", points, scale)
+	}
+}
+
+func TestGlassyPixelSizes(t *testing.T) {
+	app := Subject{Path: "/System/Applications/TextEdit.app"}
+	for _, size := range []int{128, 256, 301, 512, 1024} {
+		data, _, err := Present(t.Context(), app, Options{Size: size})
+		if err != nil {
+			t.Fatalf("size %d: %v", size, err)
+		}
+		cfg, err := png.DecodeConfig(bytes.NewReader(data))
+		if err != nil || cfg.Width != size || cfg.Height != size {
+			t.Errorf("size %d: got %dx%d, %v", size, cfg.Width, cfg.Height, err)
+		}
+	}
+	for _, size := range []int{127, 1025} {
+		if _, _, err := Present(t.Context(), app, Options{Size: size}); err == nil {
+			t.Errorf("accepted size %d", size)
+		}
+	}
+}
+
 func TestGlassyPresentationDrawsBundlesAndArtwork(t *testing.T) {
 	bundle, _, err := Present(t.Context(), Subject{Path: "/System/Applications/TextEdit.app"}, Options{Presentation: Auto})
 	if err != nil {
