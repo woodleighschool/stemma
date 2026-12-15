@@ -30,7 +30,7 @@ require (
 	github.com/jackmordaunt/icns/v4 v4.2.0
 	github.com/jferrl/go-githubauth v1.12.0
 	github.com/kaptinlin/jsonschema v0.9.14
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/mattn/go-runewidth v0.0.33
 	github.com/mholt/archives v0.1.5
 	github.com/microsoft/kiota-abstractions-go v1.12.4
