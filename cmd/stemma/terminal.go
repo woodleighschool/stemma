@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 type terminalProgress struct {
@@ -21,7 +21,7 @@ type terminalProgress struct {
 func newTerminalProgress(ctx context.Context, out io.Writer, interactive bool, interrupt func()) *terminalProgress {
 	m := &progressModel{ctx: ctx, out: out, interactive: interactive, interrupt: interrupt, width: 100, height: 28}
 	m.state.style = newTextStyle(out)
-	options := []tea.ProgramOption{tea.WithOutput(out), tea.WithoutSignalHandler(), tea.WithoutBracketedPaste()}
+	options := []tea.ProgramOption{tea.WithOutput(out), tea.WithoutSignalHandler()}
 	if !interactive {
 		options = append(options, tea.WithInput(nil), tea.WithoutRenderer())
 	}
@@ -117,7 +117,7 @@ func (m *progressModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.Init()
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c":
 			if m.ctx.Err() != nil {
@@ -135,9 +135,11 @@ func (m *progressModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *progressModel) View() string {
+func (m *progressModel) View() tea.View {
 	if !m.interactive {
-		return ""
+		return tea.View{}
 	}
-	return m.state.view(time.Now(), m.width, m.height)
+	v := tea.NewView(m.state.view(time.Now(), m.width, m.height))
+	v.DisableBracketedPasteMode = true
+	return v
 }
