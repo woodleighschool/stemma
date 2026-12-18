@@ -41,7 +41,7 @@ description = "Editor schema"
 run = "go run ./cmd/stemma schema --builtins --output-file docs/static/stemma.schema.json"
 
 [tasks.generate-graph]
-tools = { "github:microsoft/kiota" = "v1.39.0" }
+tools = { "github:microsoft/kiota" = "v1.40.0" }
 run = "go run ./internal/intune/generate.go"
 
 [tasks.test]

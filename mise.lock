@@ -27,33 +27,33 @@ url = "https://github.com/CodSpeedHQ/codspeed-go/releases/download/v1.4.0/codspe
 url_api = "https://api.github.com/repos/CodSpeedHQ/codspeed-go/releases/assets/705064479"
 
 [[tools."github:microsoft/kiota"]]
-version = "1.39.0"
+version = "1.40.0"
 backend = "github:microsoft/kiota"
-specifiers = ["v1.39.0"]
+specifiers = ["v1.40.0"]
 
 [tools."github:microsoft/kiota"."platforms.linux-arm64"]
-checksum = "sha256:da8a151fae880cc51c375c79a04e6848c63149b0f055777f9e67f7947eb89487"
+checksum = "sha256:76833cf0711ba02aaad50aea4d496604ad9e7fe3b8141ff4f5fd47924d342875"
 checksum_source = "mise-versions"
-url = "https://github.com/microsoft/kiota/releases/download/v1.39.0/linux-arm64.zip"
-url_api = "https://api.github.com/repos/microsoft/kiota/releases/assets/770016020"
+url = "https://github.com/microsoft/kiota/releases/download/v1.40.0/linux-arm64.zip"
+url_api = "https://api.github.com/repos/microsoft/kiota/releases/assets/893440891"
 
 [tools."github:microsoft/kiota"."platforms.linux-x64"]
-checksum = "sha256:1b8fd9de072113772788328bff9f60a2b4a736e799b88dcda6f0b52fc9c5f07a"
+checksum = "sha256:447797aa669a084cf5b18e6d5d96b6d59d43f93d10f30a2c450635cd4e864152"
 checksum_source = "mise-versions"
-url = "https://github.com/microsoft/kiota/releases/download/v1.39.0/linux-x64.zip"
-url_api = "https://api.github.com/repos/microsoft/kiota/releases/assets/770016146"
+url = "https://github.com/microsoft/kiota/releases/download/v1.40.0/linux-x64.zip"
+url_api = "https://api.github.com/repos/microsoft/kiota/releases/assets/893441121"
 
 [tools."github:microsoft/kiota"."platforms.macos-arm64"]
-checksum = "sha256:de03ca9107755bf101df6cac544a91b325ad9bda1e76389421ef767b1a4de4a8"
+checksum = "sha256:d70721400ae7c6b7c3f4f5614f22ea9262a1e72028a8708ee775bbbede094543"
 checksum_source = "mise-versions"
-url = "https://github.com/microsoft/kiota/releases/download/v1.39.0/osx-arm64.zip"
-url_api = "https://api.github.com/repos/microsoft/kiota/releases/assets/770016255"
+url = "https://github.com/microsoft/kiota/releases/download/v1.40.0/osx-arm64.zip"
+url_api = "https://api.github.com/repos/microsoft/kiota/releases/assets/893441216"
 
 [tools."github:microsoft/kiota"."platforms.windows-x64"]
-checksum = "sha256:2793356d90dc66925975617440b8b1fb8672c1ba2fadf1086239438755bbd2c6"
+checksum = "sha256:3d9c5f5909c69ca0ccd8e840a255cb1cf46a93a2bdb31cb678bf98622e263fac"
 checksum_source = "mise-versions"
-url = "https://github.com/microsoft/kiota/releases/download/v1.39.0/win-x64.zip"
-url_api = "https://api.github.com/repos/microsoft/kiota/releases/assets/770016496"
+url = "https://github.com/microsoft/kiota/releases/download/v1.40.0/win-x64.zip"
+url_api = "https://api.github.com/repos/microsoft/kiota/releases/assets/893441715"
 
 [[tools."github:oxc-project/oxc"]]
 version = "0.83.0"
