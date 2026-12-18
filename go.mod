@@ -5,7 +5,7 @@ go 1.27.4
 ignore node_modules/
 
 require (
-	cel.dev/cel-go v0.33.4
+	cel.dev/cel-go v0.33.5
 	charm.land/bubbletea/v2 v2.4.1
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.24.1
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0
