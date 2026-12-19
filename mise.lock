@@ -3,28 +3,28 @@
 lockfile_version = 4
 
 [[tools."github:CodSpeedHQ/codspeed-go"]]
-version = "1.4.0"
+version = "1.5.0"
 backend = "github:CodSpeedHQ/codspeed-go"
-specifiers = ["1.4.0"]
+specifiers = ["v1.5.0"]
 unsupported_platforms = ["windows-x64"]
 
 [tools."github:CodSpeedHQ/codspeed-go"."platforms.linux-arm64"]
-checksum = "sha256:829d30ec069dfb141b0b88d0d46aa5d445a11cc65d896c3a8a72f841d7e74f3a"
+checksum = "sha256:de6a9eb06ce7af9282277bf7ac826c048957160eb27877040719102e6892c557"
 checksum_source = "mise-versions"
-url = "https://github.com/CodSpeedHQ/codspeed-go/releases/download/v1.4.0/codspeed-go-runner-aarch64-unknown-linux-musl.tar.xz"
-url_api = "https://api.github.com/repos/CodSpeedHQ/codspeed-go/releases/assets/705064482"
+url = "https://github.com/CodSpeedHQ/codspeed-go/releases/download/v1.5.0/codspeed-go-runner-aarch64-unknown-linux-musl.tar.xz"
+url_api = "https://api.github.com/repos/CodSpeedHQ/codspeed-go/releases/assets/901261192"
 
 [tools."github:CodSpeedHQ/codspeed-go"."platforms.linux-x64"]
-checksum = "sha256:78944524807d1336e8304f58bd45fbf327004f8937ff6a02cf5226984e7d0768"
+checksum = "sha256:28db66cafa56a4563fbc222dae5987bb98c1d4ce06e348477e9d948e0b1efbde"
 checksum_source = "mise-versions"
-url = "https://github.com/CodSpeedHQ/codspeed-go/releases/download/v1.4.0/codspeed-go-runner-x86_64-unknown-linux-musl.tar.xz"
-url_api = "https://api.github.com/repos/CodSpeedHQ/codspeed-go/releases/assets/705064518"
+url = "https://github.com/CodSpeedHQ/codspeed-go/releases/download/v1.5.0/codspeed-go-runner-x86_64-unknown-linux-musl.tar.xz"
+url_api = "https://api.github.com/repos/CodSpeedHQ/codspeed-go/releases/assets/901261263"
 
 [tools."github:CodSpeedHQ/codspeed-go"."platforms.macos-arm64"]
-checksum = "sha256:e56bfd8ac6ac818eea6f538e96f127eada3c5547b6139f75cdd49e0b36abba3b"
+checksum = "sha256:9d0cde8ae492c3e6f3820ad54f8324439a9cd95461b88b8864bdd31d1e612599"
 checksum_source = "mise-versions"
-url = "https://github.com/CodSpeedHQ/codspeed-go/releases/download/v1.4.0/codspeed-go-runner-aarch64-apple-darwin.tar.xz"
-url_api = "https://api.github.com/repos/CodSpeedHQ/codspeed-go/releases/assets/705064479"
+url = "https://github.com/CodSpeedHQ/codspeed-go/releases/download/v1.5.0/codspeed-go-runner-aarch64-apple-darwin.tar.xz"
+url_api = "https://api.github.com/repos/CodSpeedHQ/codspeed-go/releases/assets/901261194"
 
 [[tools."github:microsoft/kiota"]]
 version = "1.40.0"
