@@ -52,7 +52,7 @@ env = { GOMAXPROCS = "4", GOFLAGS = "-p=1 -vet=off" }
 run = "go test -run='^$' -bench=. -benchtime=1s ./internal/archive ./internal/apple ./internal/cas ./internal/diskimage ./internal/pkgbuild ./internal/engine ./internal/intunewin ./internal/intune ./internal/jamf"
 
 [tasks.bench-codspeed]
-tools = { "github:CodSpeedHQ/codspeed-go" = "1.4.0" }
+tools = { "github:CodSpeedHQ/codspeed-go" = "v1.5.0" }
 env = { GOMAXPROCS = "4", GOFLAGS = "-p=1 -vet=off", CODSPEED_PROFILE_FOLDER = "{{config_root}}/tmp/codspeed" }
 run = [
   'rm -rf "$CODSPEED_PROFILE_FOLDER"',
