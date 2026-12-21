@@ -91,10 +91,12 @@ github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSs
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/deploymenttheory/go-apfs-v2 v0.18.0 h1:DWllR9EVAZCO9DpzkJ5PrLobl+mV+jVR8kz57GZqAcs=
 github.com/deploymenttheory/go-apfs-v2 v0.18.0/go.mod h1:txgLJ7F0Te1wZiyg0UUNQIYaiSDmZns+Z+2f0v7zVGw=
+github.com/deploymenttheory/go-apfs-v3 v0.2.0 h1:EZpltr1hsPmW/5LBuHx8RklIdh2nwmfpIsghB94tXoM=
+github.com/deploymenttheory/go-apfs-v3 v0.2.0/go.mod h1:UMSzsfeW80C695TXi67vFFSxzTuMFRfLPyOU0Fz2GNA=
 github.com/deploymenttheory/go-bindings-macosplatform v0.20.1 h1:82pe8s9LENzyL2R2C1Ner6VA7+VIgYIC6nGs3j0CGbw=
 github.com/deploymenttheory/go-bindings-macosplatform v0.20.1/go.mod h1:9nrs7NE5Sr4d5KF+zqWXMR2On1OStd7VpJdiIewBTf0=
-github.com/deploymenttheory/go-macos-pkg v0.7.3 h1:v2+JbbCDI3c7/fZNVywZs6OWMkw4HMaPFOiwl1Vg9ls=
-github.com/deploymenttheory/go-macos-pkg v0.7.3/go.mod h1:r8BwJd8RmJ68NI7N3SdhG24nb1XEAOb+pfxiftfIyYM=
+github.com/deploymenttheory/go-macos-pkg v0.8.0 h1:jwIUhlGbL36VIH2Oo4SnRcXF2QBy3+rzy5qf+R2h89c=
+github.com/deploymenttheory/go-macos-pkg v0.8.0/go.mod h1:M4G3Ra8rHfNbyEuvjHBTLPUYWzQYHUx10RSCFN9DSC8=
 github.com/deploymenttheory/go-sdk-jamfpro-v2 v0.19.0 h1:FgyJF2YFr/SOlig1cHx8uvQmT48B+PquHCUZFpqMtD0=
 github.com/deploymenttheory/go-sdk-jamfpro-v2 v0.19.0/go.mod h1:CdlD/YfGZKnmpHY+iW1681qkpdGEifNUCZMtxCZEPrI=
 github.com/dlclark/regexp2 v1.11.0 h1:G/nrcoOa7ZXlpoa/91N3X7mM3r8eIlMBBJZvsz/mxKI=
