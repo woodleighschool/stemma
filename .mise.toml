@@ -8,7 +8,7 @@ go = "1.27.5"
 golangci-lint = "2.16.0"
 lefthook = "2.3.3"
 arbitre = "v3.1.0"
-"github:oxc-project/oxc" = { version = "0.83.0", version_prefix = "oxfmt_v", matching_regex = "^oxfmt-", rename_exe = "oxfmt" }
+"github:oxc-project/oxc" = { version = "0.84.0", version_prefix = "oxfmt_v", matching_regex = "^oxfmt-", rename_exe = "oxfmt" }
 node = "26.15.1"
 pnpm = "12.30.1"
 
