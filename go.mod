@@ -31,7 +31,7 @@ require (
 	github.com/jferrl/go-githubauth v1.12.0
 	github.com/kaptinlin/jsonschema v0.9.15
 	github.com/klauspost/compress v1.21.0
-	github.com/mattn/go-runewidth v0.0.33
+	github.com/mattn/go-runewidth v0.0.34
 	github.com/mholt/archives v0.1.5
 	github.com/microsoft/kiota-abstractions-go v1.12.4
 	github.com/microsoft/kiota-http-go v1.7.2
