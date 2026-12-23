@@ -22,7 +22,7 @@
     "@mdx-js/react": "^3.1.1",
     "@types/react": "^19.3.4",
     "docusaurus-plugin-llms": "^0.7.0",
-    "oxlint": "1.98.0",
+    "oxlint": "1.99.0",
     "prism-react-renderer": "^2.4.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
