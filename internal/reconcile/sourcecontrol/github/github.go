@@ -39,7 +39,6 @@ type Client struct {
 	owner, repository string
 	// server is a GitHub Enterprise Server origin, or empty for github.com.
 	server string
-	http   *http.Client
 	// token yields the credential for the API and git: the configured token,
 	// or an installation token renewed before it expires.
 	token oauth2.TokenSource
@@ -63,7 +62,7 @@ func New(ctx context.Context, remote string, settings map[string]any) (*Client, 
 	if err != nil {
 		return nil, fmt.Errorf("github: %w", err)
 	}
-	c := &Client{owner: owner, repository: repository, server: server, http: &http.Client{Timeout: time.Minute}}
+	c := &Client{owner: owner, repository: repository, server: server}
 	if cfg.Token != "" {
 		c.token = oauth2.StaticTokenSource(&oauth2.Token{AccessToken: cfg.Token})
 		return c, nil
@@ -78,7 +77,7 @@ func New(ctx context.Context, remote string, settings map[string]any) (*Client, 
 	}
 	// The auth transport attaches an App assertion to every request, including
 	// redirects. Token minting must stay at the configured endpoint.
-	authHTTP := *c.http
+	authHTTP := http.Client{Timeout: time.Minute}
 	authHTTP.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	options := []githubauth.InstallationTokenSourceOpt{githubauth.WithContext(ctx), githubauth.WithHTTPClient(&authHTTP)}
 	if server != "" {
@@ -153,7 +152,7 @@ func (c *Client) rest(source oauth2.TokenSource) (*github.Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("github: %w", err)
 	}
-	options := []github.ClientOptionsFunc{github.WithHTTPClient(c.http), github.WithUserAgent("stemma"), github.WithAuthToken(token.AccessToken)}
+	options := []github.ClientOptionsFunc{github.WithTimeout(time.Minute), github.WithUserAgent("stemma"), github.WithAuthToken(token.AccessToken)}
 	if c.server != "" {
 		options = append(options, github.WithEnterpriseURLs(c.server, c.server))
 	}
