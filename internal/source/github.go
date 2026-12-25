@@ -13,7 +13,7 @@ import (
 	"unicode"
 
 	"github.com/bmatcuk/doublestar/v4"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/invopop/jsonschema"
 	"github.com/woodleighschool/stemma/plugin"
 )
@@ -192,7 +192,11 @@ func (m *Manager) github(ctx context.Context, s githubConfig, selected *githubAs
 		}
 		s.Token = token.AccessToken
 	}
-	options := []github.ClientOptionsFunc{github.WithHTTPClient(m.metadataClient()), github.WithUserAgent(userAgent)}
+	options := []github.ClientOptionsFunc{
+		github.WithTransport(metadataTransport{manager: m}),
+		github.WithTimeout(m.Client.Timeout),
+		github.WithUserAgent(userAgent),
+	}
 	if s.Token != "" {
 		options = append(options, github.WithAuthToken(s.Token))
 	}
