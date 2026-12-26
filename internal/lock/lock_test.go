@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -1098,5 +1099,48 @@ func TestEachResourceHasItsOwnLockDocument(t *testing.T) {
 	}
 	if _, err := os.Stat(Path(m.Root)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("a lock that holds nothing left its directory: %v", err)
+	}
+}
+
+func TestRefreshDoesNotShareRequestsAcrossCredentials(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Header.Get("Authorization") {
+		case "Bearer private-east":
+			_, _ = io.WriteString(w, "east build")
+		case "Bearer private-west":
+			_, _ = io.WriteString(w, "west build")
+		default:
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	t.Cleanup(server.Close)
+	m := manager(t)
+	inputs := map[string]map[string]plugin.Input{}
+	for _, region := range []string{"east", "west"} {
+		inputs[resource+region] = map[string]plugin.Input{"source": {
+			Resolver: "http", Config: map[string]any{"url": server.URL + "/build.pkg", "token": "private-" + region},
+		}}
+	}
+	update, err := Begin(t.Context(), m.Root, inputs, nil, m, Options{Refresh: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var group sync.WaitGroup
+	for _, region := range []string{"east", "west"} {
+		group.Go(func() {
+			got, err := update.Acquire(t.Context(), resource+region)
+			want := sha256.Sum256([]byte(region + " build"))
+			if err != nil || got["source"].Content.SHA256 != hex.EncodeToString(want[:]) {
+				t.Errorf("wrong build for %s, err %v", region, err)
+			}
+		})
+	}
+	group.Wait()
+	result, err := update.Commit(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.File.Inputs[resource+"east"]["source"].Declaration != result.File.Inputs[resource+"west"]["source"].Declaration || bytes.Contains(lockedBytes(t, m), []byte("private-")) {
+		t.Fatal("credentials affected the reviewed declaration")
 	}
 }

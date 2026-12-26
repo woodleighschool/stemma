@@ -5,6 +5,7 @@ package lock
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -347,13 +349,11 @@ func decode(data []byte, document any) error {
 // Update acquires input entries and saves resource or project lock documents.
 // Callers hold the project lock for its lifetime.
 type Update struct {
-	result Result
-	old    File
+	plugins map[string]plugins.Entry
+	old     File
 	// reviewed holds the lock's input entries, which a run that ignores
 	// them still reports its entries against.
 	reviewed map[string]map[string]source.Entry
-	// acquired are the resources whose inputs this update obtained.
-	acquired map[string]bool
 	// existing are the lock's current documents, by name.
 	existing map[string]bool
 	// unreadable are handled resources whose documents an update replaces.
@@ -363,8 +363,15 @@ type Update struct {
 	undeclared []string
 	root       string
 	opts       Options
-	inputs     map[string]map[string]plugin.Input
+	inputs     map[string]*resourceInputs
 	acquire    func(ctx context.Context, resource string, input plugin.Input, entry source.Entry) (source.Entry, bool, error)
+}
+
+// A worker owns one resource's entries until it returns them for commit.
+// The outer map stays immutable while other resources are acquiring inputs.
+type resourceInputs struct {
+	declared map[string]plugin.Input
+	entries  map[string]source.Entry
 }
 
 // Begin loads reviewed inputs without acquiring resource content.
@@ -372,7 +379,10 @@ func Begin(ctx context.Context, root string, inputs map[string]map[string]plugin
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	result := Result{File: File{Version: Version, Inputs: map[string]map[string]source.Entry{}, Plugins: map[string]plugins.Entry{}}}
+	resources := make(map[string]*resourceInputs, len(inputs))
+	for key, declared := range inputs {
+		resources[key] = &resourceInputs{declared: declared}
+	}
 	opts.Offline = opts.Offline || m.Offline
 	manager := *m
 	manager.Offline = opts.Offline
@@ -448,27 +458,40 @@ func Begin(ctx context.Context, root string, inputs map[string]map[string]plugin
 	if opts.IgnoreInputs {
 		old.Inputs = nil
 	}
-	resolved := map[string]source.Entry{}
-	resolve := func(ctx context.Context, input plugin.Input, previous source.Entry) (source.Entry, bool, error) {
-		version, declaration, err := m.Declaration(input)
-		if err != nil {
-			return source.Entry{}, false, err
-		}
-		// Inputs sharing a declaration share one discovery.
-		key := input.Resolver + "\x00" + version + "\x00" + declaration
-		if current, ok := resolved[key]; ok {
-			return current, m.Store.HasDigest(current.Content.SHA256), nil
-		}
-		current, cached, err := m.Refresh(ctx, input, previous)
-		if err == nil {
-			resolved[key] = current
-		}
-		return current, cached, err
+	// One declaration can feed several independent resources. Share discovery
+	// and wait for a cold transfer before checking the cache a second time.
+	type resolution struct {
+		mu    sync.Mutex
+		entry *source.Entry
 	}
+	var shared sync.Map
 	acquire := func(ctx context.Context, resource string, input plugin.Input, entry source.Entry) (source.Entry, bool, error) {
 		version, declaration, err := m.Declaration(input)
 		if err != nil {
 			return source.Entry{}, false, err
+		}
+		// Two requests with the same reviewed declaration can authenticate
+		// differently. Only identical effective requests may share a result.
+		request, err := json.Marshal(input)
+		if err != nil {
+			return source.Entry{}, false, err
+		}
+		value, _ := shared.LoadOrStore(sha256.Sum256(request), &resolution{})
+		r := value.(*resolution)
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if err := ctx.Err(); err != nil {
+			return source.Entry{}, false, err
+		}
+		resolve := func() (source.Entry, bool, error) {
+			if r.entry != nil {
+				return *r.entry, m.Store.HasDigest(r.entry.Content.SHA256), nil
+			}
+			current, cached, err := m.Refresh(ctx, input, entry)
+			if err == nil {
+				r.entry = &current
+			}
+			return current, cached, err
 		}
 		matches := entry.Validate() == nil && entry.Resolver == input.Resolver && entry.ResolverVersion == version && entry.Declaration == declaration
 		if m.IsLocal(input.Resolver) {
@@ -476,7 +499,7 @@ func Begin(ctx context.Context, root string, inputs map[string]map[string]plugin
 				return source.Entry{}, false, updateRequired(resource, staleReason(entry, input, version, true))
 			}
 			cached := matches && m.Store.HasDigest(entry.Content.SHA256)
-			current, _, err := resolve(ctx, input, entry)
+			current, _, err := resolve()
 			if err != nil {
 				return current, false, err
 			}
@@ -493,7 +516,7 @@ func Begin(ctx context.Context, root string, inputs map[string]map[string]plugin
 		if frozen {
 			return source.Entry{}, false, updateRequired(resource, staleReason(entry, input, version, false))
 		}
-		current, cached, err := resolve(ctx, input, entry)
+		current, cached, err := resolve()
 		if err != nil || opts.Refresh {
 			return current, cached, err
 		}
@@ -504,8 +527,7 @@ func Begin(ctx context.Context, root string, inputs map[string]map[string]plugin
 		}
 		return current, cached, nil
 	}
-	result.File.Plugins = pluginEntries
-	return &Update{result: result, old: old, reviewed: reviewed, acquired: map[string]bool{}, existing: existing, unreadable: unreadable, unreadablePlugins: unreadablePlugins, undeclared: undeclared, root: root, opts: opts, inputs: inputs, acquire: acquire}, nil
+	return &Update{plugins: pluginEntries, old: old, reviewed: reviewed, existing: existing, unreadable: unreadable, unreadablePlugins: unreadablePlugins, undeclared: undeclared, root: root, opts: opts, inputs: resources, acquire: acquire}, nil
 }
 
 // readResource reads one resource's document by its name.
@@ -606,18 +628,20 @@ func selector(resource string) string {
 }
 
 // Acquire obtains one resource's inputs. Repeated calls reuse the same entries.
-// Callers scope the logger to the resource.
+// Different resources may acquire concurrently. The caller serializes
+// requests for one resource and commits only after its acquisition finishes.
 func (u *Update) Acquire(ctx context.Context, resource string) (map[string]source.Entry, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if u.acquired[resource] {
-		return u.result.File.Inputs[resource], nil
-	}
-	inputs, ok := u.inputs[resource]
+	r, ok := u.inputs[resource]
 	if !ok || resource == "" {
 		return nil, fmt.Errorf("unknown input resource %q", resource)
 	}
+	if r.entries != nil {
+		return r.entries, nil
+	}
+	inputs := r.declared
 	if u.opts.frozen() && len(u.old.Inputs[resource]) != len(inputs) {
 		return nil, updateRequired(resource, staleInputs(u.old.Inputs[resource]))
 	}
@@ -635,10 +659,7 @@ func (u *Update) Acquire(ctx context.Context, resource string) (map[string]sourc
 		}
 		entries[name] = entry
 	}
-	if len(entries) > 0 {
-		u.result.File.Inputs[resource] = entries
-	}
-	u.acquired[resource] = true
+	r.entries = entries
 	return entries, nil
 }
 
@@ -647,14 +668,18 @@ func (u *Update) ReadInput(ctx context.Context, resource, name string) (source.E
 	if err := ctx.Err(); err != nil {
 		return source.Entry{}, err
 	}
-	input, ok := u.inputs[resource][name]
+	r := u.inputs[resource]
+	if r == nil {
+		return source.Entry{}, fmt.Errorf("unknown input %s/%s", resource, name)
+	}
+	input, ok := r.declared[name]
 	if !ok {
 		return source.Entry{}, fmt.Errorf("unknown input %s/%s", resource, name)
 	}
-	if u.opts.frozen() && len(u.old.Inputs[resource]) != len(u.inputs[resource]) {
+	if u.opts.frozen() && len(u.old.Inputs[resource]) != len(r.declared) {
 		return source.Entry{}, updateRequired(resource, staleInputs(u.old.Inputs[resource]))
 	}
-	if entry, ok := u.result.File.Inputs[resource][name]; ok {
+	if entry, ok := r.entries[name]; ok {
 		return entry, nil
 	}
 	ctx = plugin.WithLogger(ctx, plugin.Logger(ctx).With("input", name))
@@ -675,20 +700,22 @@ func (u *Update) ReadInput(ctx context.Context, resource, name string) (source.E
 // as Commit records them unless the resource is rejected. A run that ignores
 // input locks records nothing and reports what an update would record.
 func (u *Update) Changes(resource string) []InputChange {
-	if u.opts.PluginsOnly || !u.acquired[resource] {
+	r := u.inputs[resource]
+	if u.opts.PluginsOnly || r == nil || r.entries == nil {
 		return nil
 	}
-	return DiffInputs(map[string]map[string]source.Entry{resource: u.reviewed[resource]}, map[string]map[string]source.Entry{resource: u.result.File.Inputs[resource]})
+	return DiffInputs(map[string]map[string]source.Entry{resource: u.reviewed[resource]}, map[string]map[string]source.Entry{resource: r.entries})
 }
 
 // CommitResource saves one acquired resource and the plugin pins it uses.
 // Other resource documents, including undeclared ones, remain untouched.
 func (u *Update) CommitResource(ctx context.Context, resource string) (Result, error) {
-	if !u.acquired[resource] {
+	r := u.inputs[resource]
+	if r == nil || r.entries == nil {
 		return Result{}, fmt.Errorf("%s inputs were not acquired", resource)
 	}
 	part := *u
-	part.inputs = map[string]map[string]plugin.Input{resource: u.inputs[resource]}
+	part.inputs = map[string]*resourceInputs{resource: r}
 	part.undeclared = nil
 	return part.Commit(ctx)
 }
@@ -700,8 +727,8 @@ func (u *Update) CommitResource(ctx context.Context, resource string) (Result, e
 // are not touched, except that a full update removes those of resources the
 // catalog no longer declares.
 func (u *Update) Commit(ctx context.Context, rejected ...string) (Result, error) {
-	result, old, opts := u.result, u.old, u.opts
-	result.File.Inputs = map[string]map[string]source.Entry{}
+	old, opts := u.old, u.opts
+	result := Result{File: File{Version: Version, Inputs: map[string]map[string]source.Entry{}, Plugins: u.plugins}}
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
@@ -714,8 +741,8 @@ func (u *Update) Commit(ctx context.Context, rejected ...string) (Result, error)
 				}
 				continue
 			}
-			entries := u.result.File.Inputs[resource]
-			if len(entries) != len(inputs) {
+			entries := inputs.entries
+			if len(entries) != len(inputs.declared) {
 				return result, fmt.Errorf("%s inputs were not acquired", resource)
 			}
 			owned[resource] = entries
