@@ -28,7 +28,7 @@ require (
 	github.com/google/go-github/v94 v94.0.0
 	github.com/invopop/jsonschema v0.14.0
 	github.com/jackmordaunt/icns/v4 v4.2.0
-	github.com/jferrl/go-githubauth v1.12.0
+	github.com/jferrl/go-githubauth/v2 v2.0.1
 	github.com/kaptinlin/jsonschema v0.9.15
 	github.com/klauspost/compress v1.21.0
 	github.com/mattn/go-runewidth v0.0.34
