@@ -120,6 +120,17 @@ func (registry *Registry) Register(operation Operation, handle Handler) error {
 	return nil
 }
 
+// Lookup returns an independent copy of one operation's contract.
+func (registry *Registry) Lookup(name string) (Operation, bool) {
+	registry.mu.RLock()
+	defer registry.mu.RUnlock()
+	operation, ok := registry.operations[name]
+	if !ok {
+		return Operation{}, false
+	}
+	return cloneOperation(operation.descriptor), true
+}
+
 // Descriptor returns an independent copy with operations sorted by name,
 // naming this SDK's interface version for each kind they use.
 func (registry *Registry) Descriptor() Descriptor {

@@ -360,14 +360,14 @@ spec:
 			if !found {
 				t.Fatal("external kind registration missing")
 			}
-			t.Setenv("STEMMA_ECHO_REQUIRE_TOOL", "stemma-fixture-missing-helper-8ab22")
+			testproject.Echo(t, map[string]string{"require_tool": "stemma-fixture-missing-helper-8ab22"})
 			if _, err := Run(t.Context(), opts); err == nil || !strings.Contains(err.Error(), "install the fixture helper") {
 				t.Fatalf("missing runner prerequisite: %v", err)
 			}
 			if downloads.Load() != 0 {
 				t.Fatal("prerequisite failure acquired an input")
 			}
-			t.Setenv("STEMMA_ECHO_REQUIRE_TOOL", "")
+			testproject.Echo(t, nil)
 			for _, method := range []string{"update", "prepare"} {
 				opts.Method = method
 				if _, err := Run(t.Context(), opts); err != nil {
@@ -529,7 +529,7 @@ spec:
   destinations:
     remote: {}
 `, server.URL))
-	t.Setenv("STEMMA_ECHO_STALE_KIND", "reconcile")
+	testproject.Echo(t, map[string]string{"stale_kind": "reconcile"})
 	reason := fmt.Sprintf("operation echo.reconcile is unavailable: plugin provider implements reconcile interface %d; this Stemma uses %d", plugin.ReconcileInterface+1, plugin.ReconcileInterface)
 	opts := Options{ConfigPath: filename, CacheDir: t.TempDir(), Method: "update"}
 	report, err := Run(t.Context(), opts)

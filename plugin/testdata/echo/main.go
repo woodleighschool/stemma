@@ -17,14 +17,24 @@ import (
 )
 
 func main() {
+	if _, ok := os.LookupEnv("STEMMA_TEST_UNRELATED_CREDENTIAL"); ok {
+		fmt.Println(`{"error":"inherited unrelated credential"}`)
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "hold-output" {
 		if err := waitForResponse(context.Background(), os.Args[2]); err != nil {
 			os.Exit(1)
 		}
 		return
 	}
-	if stream := os.Getenv("STEMMA_ECHO_INHERIT"); stream != "" {
-		child := exec.CommandContext(context.Background(), os.Args[0], "hold-output", os.Getenv("STEMMA_ECHO_HOLD_URL"))
+	var settings map[string]string
+	if data, err := os.ReadFile("echo.json"); err == nil {
+		if err := json.Unmarshal(data, &settings); err != nil {
+			panic(err)
+		}
+	}
+	if stream := settings["inherit"]; stream != "" {
+		child := exec.CommandContext(context.Background(), os.Args[0], "hold-output", settings["hold_url"])
 		switch stream {
 		case "stdout":
 			child.Stdout = os.Stdout
@@ -38,20 +48,20 @@ func main() {
 			panic(err)
 		}
 	}
-	if os.Getenv("STEMMA_ECHO_SILENT") != "" {
+	if settings["silent"] != "" {
 		// A plugin that cannot read the request exits before responding.
 		fmt.Fprint(os.Stderr, "synthetic diagnostic credential")
 		os.Exit(1)
 	}
-	if mode := os.Getenv("STEMMA_ECHO_RESPONSE"); mode != "" {
+	if mode := settings["response"]; mode != "" {
 		fmt.Fprintln(os.Stdout, mode)
 		fmt.Fprint(os.Stderr, "synthetic diagnostic credential")
-		if url := os.Getenv("STEMMA_ECHO_WAIT_URL"); url != "" {
+		if url := settings["wait_url"]; url != "" {
 			if err := waitForResponse(context.Background(), url); err != nil {
 				os.Exit(1)
 			}
 		}
-		if os.Getenv("STEMMA_ECHO_FAIL") != "" {
+		if settings["fail"] != "" {
 			os.Exit(1)
 		}
 		return
@@ -67,7 +77,7 @@ func main() {
 	}
 
 	var requirements []plugin.Requirement
-	if tool := os.Getenv("STEMMA_ECHO_REQUIRE_TOOL"); tool != "" {
+	if tool := settings["require_tool"]; tool != "" {
 		requirements = []plugin.Requirement{{Command: tool, Purpose: "fixture build", Setup: "install the fixture helper"}}
 	}
 	if err := plugin.Register(registry, plugin.Operation{
@@ -81,7 +91,7 @@ func main() {
 		panic(err)
 	}
 	var in io.Reader = os.Stdin
-	if kind := os.Getenv("STEMMA_ECHO_STALE_KIND"); kind != "" {
+	if kind := settings["stale_kind"]; kind != "" {
 		// A plugin built against another SDK implements kind at another version.
 		data, err := io.ReadAll(os.Stdin)
 		if err != nil {

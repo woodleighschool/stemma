@@ -87,8 +87,9 @@ type Artifact struct {
 // to plan or apply; validate serves declaration checks and prepare.
 //
 // A destination keeps no state between runs: it identifies what it manages from
-// Identity and the destination itself. Peers holds declared metadata for each
+// Identity and the destination itself. Peers holds resolved metadata for each
 // resource referenced on this connection, keyed by ResourceReference.Key().
+// Pins records pending and released references independently of Peers.
 // MinimumOS is the effective macOS requirement of the software, when known.
 type ReconcileRequest[C any] struct {
 	Method    string                     `json:"-"`
@@ -99,6 +100,7 @@ type ReconcileRequest[C any] struct {
 	Inputs    map[string]Artifact        `json:"inputs,omitempty"`
 	MinimumOS *MinimumOS                 `json:"minimum_os,omitempty"`
 	Peers     map[string]json.RawMessage `json:"peers,omitempty"`
+	Pins      []RetentionPin             `json:"pins,omitempty"`
 	Prepared  bool                       `json:"prepared,omitempty"`
 	Root      string                     `json:"root,omitempty"`
 }
@@ -183,7 +185,8 @@ type Upload struct {
 // path in the declared metadata, the key Origins uses, and values name things
 // as the declaration does rather than by destination IDs. Before is absent
 // for a field the replaced object lacks; After is absent for a field the
-// publication removes, and null clears it.
+// publication removes, and null clears it. Omit both values to report a
+// sensitive field by name alone.
 type FieldChange struct {
 	Field  string          `json:"field"`
 	Before json.RawMessage `json:"before,omitempty"`

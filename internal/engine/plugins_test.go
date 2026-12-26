@@ -121,7 +121,7 @@ spec:
 	if err := lock.Save(root, file); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("STEMMA_ECHO_STALE_KIND", "reconcile")
+	testproject.Echo(t, map[string]string{"stale_kind": "reconcile"})
 	update, err = UpdatePlugins(t.Context(), opts, []string{"provider"})
 	if !errors.Is(err, ErrPluginsFailed) || len(update.Removed) != 1 || update.Removed[0] != "retired" || len(update.Plugins[0].Unavailable) != 1 || update.Plugins[0].Before != update.Plugins[0].Digest {
 		t.Fatalf("plugins update of a partly stale plugin = %+v: %v", update, err)

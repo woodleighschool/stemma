@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"os"
 	"os/exec"
 	"slices"
 	"sync"
@@ -58,7 +59,8 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, registry *Registry)
 }
 
 // Run invokes an explicitly selected executable without a shell or a
-// sandbox, inheriting the caller's environment, including HTTPS trust overrides.
+// sandbox. Credentials belong in the operation request. Inheriting unrelated
+// runner credentials would expose them even to a describe call.
 // A complete response and successful process exit finish the operation even if
 // descendants retain output descriptors. Cancellation ends the process. Partial
 // output survives operation/process errors.
@@ -83,6 +85,16 @@ func Run(ctx context.Context, executable string, request Request) (Response, err
 	processCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	command := exec.CommandContext(processCtx, executable)
+	command.Env = []string{}
+	for _, key := range []string{
+		"PATH", "PATHEXT", "SystemRoot", "TMPDIR", "TMP", "TEMP",
+		"SSL_CERT_FILE", "SSL_CERT_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+		"http_proxy", "https_proxy", "no_proxy",
+	} {
+		if value, ok := os.LookupEnv(key); ok {
+			command.Env = append(command.Env, key+"="+value)
+		}
+	}
 	command.Stdin = bytes.NewReader(data)
 	command.WaitDelay = time.Second
 	stdout := &responseReader{ctx: ctx, cancel: cancel}

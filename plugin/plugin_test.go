@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/woodleighschool/stemma/internal/testutil/testproject"
 	"github.com/woodleighschool/stemma/plugin"
 )
 
@@ -33,6 +34,20 @@ func TestExecutableProtocol(t *testing.T) {
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("build fixture: %v\n%s", err, output)
 	}
+	t.Run("only declared credentials reach plugins", func(t *testing.T) {
+		t.Setenv("STEMMA_TEST_UNRELATED_CREDENTIAL", "fixture")
+		if _, err := plugin.Describe(t.Context(), binary); err != nil {
+			t.Fatal(err)
+		}
+		config := raw(t, map[string]string{"token": "declared"})
+		response, err := plugin.Run(t.Context(), binary, reconcileRequest(t, plugin.ReconcileRequest[json.RawMessage]{Method: "plan", Config: config}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(response.Output, config) {
+			t.Fatal("explicit plugin configuration was lost")
+		}
+	})
 	t.Run("HTTPS trust follows the runner environment", func(t *testing.T) {
 		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
@@ -198,8 +213,7 @@ func TestExecutableProtocol(t *testing.T) {
 			<-r.Context().Done()
 		}))
 		defer server.Close()
-		t.Setenv("STEMMA_ECHO_RESPONSE", `{"output":{"fields":[{"field":"installer","after":"b"}]}}`)
-		t.Setenv("STEMMA_ECHO_WAIT_URL", server.URL)
+		testproject.Echo(t, map[string]string{"response": `{"output":{"fields":[{"field":"installer","after":"b"}]}}`, "wait_url": server.URL})
 		response, err := plugin.Run(ctx, binary, plugin.Request{Method: "describe"})
 		if !errors.Is(err, context.Canceled) || string(response.Output) != `{"fields":[{"field":"installer","after":"b"}]}` {
 			t.Fatalf("cancellation lost buffered response: response=%+v err=%v", response, err)
@@ -220,22 +234,21 @@ func TestExecutableProtocol(t *testing.T) {
 		for _, response := range []string{
 			`{"output":{}}{}`, `null`, `[]`, `{"output":{}`, `{"error":7}`, `{"log":{"time":"2026-01-01T00:00:00Z","msg":"note"},"output":{}}`,
 		} {
-			t.Setenv("STEMMA_ECHO_RESPONSE", response)
+			testproject.Echo(t, map[string]string{"response": response})
 			if _, err := plugin.Run(t.Context(), binary, plugin.Request{Method: "describe"}); err == nil {
 				t.Errorf("accepted response %s", response)
 			}
 		}
 	})
 	t.Run("process errors retain partial output without diagnostics", func(t *testing.T) {
-		t.Setenv("STEMMA_ECHO_RESPONSE", `{"output":{"fields":[{"field":"installer","after":"b"}]}}`)
-		t.Setenv("STEMMA_ECHO_FAIL", "1")
+		testproject.Echo(t, map[string]string{"response": `{"output":{"fields":[{"field":"installer","after":"b"}]}}`, "fail": "1"})
 		response, err := plugin.Run(t.Context(), binary, plugin.Request{Method: "describe"})
 		if err == nil || len(reconcileResponse(t, response).Fields) != 1 || strings.Contains(err.Error(), "credential") {
 			t.Fatalf("partial output=%s error=%v", response.Output, err)
 		}
 	})
 	t.Run("an exit without a response names no diagnostics", func(t *testing.T) {
-		t.Setenv("STEMMA_ECHO_SILENT", "1")
+		testproject.Echo(t, map[string]string{"silent": "1"})
 		_, err := plugin.Describe(t.Context(), binary)
 		if err == nil || !strings.Contains(err.Error(), "exited without a response") || strings.Contains(err.Error(), "credential") {
 			t.Fatalf("silent exit error = %v", err)
@@ -274,12 +287,11 @@ func TestExecutableProtocol(t *testing.T) {
 				}))
 				defer server.Close()
 				defer close(release)
-				t.Setenv("STEMMA_ECHO_INHERIT", test.stream)
-				t.Setenv("STEMMA_ECHO_HOLD_URL", server.URL)
-				t.Setenv("STEMMA_ECHO_RESPONSE", test.response)
+				settings := map[string]string{"inherit": test.stream, "hold_url": server.URL, "response": test.response}
 				if test.fail {
-					t.Setenv("STEMMA_ECHO_FAIL", "1")
+					settings["fail"] = "1"
 				}
+				testproject.Echo(t, settings)
 				got, err := plugin.Run(ctx, binary, plugin.Request{Method: "describe"})
 				if test.cancel {
 					if !errors.Is(err, context.Canceled) {
@@ -305,7 +317,7 @@ func TestExecutableProtocol(t *testing.T) {
 		// A plugin built against another SDK: fields this SDK does not know,
 		// a newer reconcile interface, an unknown kind, and a resolver this SDK can use.
 		resolver := echoResolver("other.download")
-		t.Setenv("STEMMA_ECHO_RESPONSE", string(raw(t, map[string]any{
+		testproject.Echo(t, map[string]string{"response": string(raw(t, map[string]any{
 			"handshake": "future",
 			"output": map[string]any{
 				"name": "other", "version": "2.0.0", "revision": "0123abcd", "channel": "beta",
@@ -316,7 +328,7 @@ func TestExecutableProtocol(t *testing.T) {
 					map[string]any{"name": "other.notify", "kind": "notify"},
 				},
 			},
-		})))
+		}))})
 		description, err := plugin.Describe(t.Context(), binary)
 		if err != nil {
 			t.Fatal(err)
@@ -329,10 +341,10 @@ func TestExecutableProtocol(t *testing.T) {
 		}
 	})
 	t.Run("legacy acquisition and resource contracts are unavailable", func(t *testing.T) {
-		t.Setenv("STEMMA_ECHO_RESPONSE", string(raw(t, map[string]any{"output": map[string]any{
+		testproject.Echo(t, map[string]string{"response": string(raw(t, map[string]any{"output": map[string]any{
 			"name": "legacy", "version": "1.0.0", "interfaces": map[string]int{"resolve": 1, "resource": 1},
 			"operations": []any{echoResolver("legacy.download"), map[string]any{"name": "legacy.build", "kind": "resource", "resource": map[string]string{"apiVersion": "example.test/v1", "kind": "LegacyBuild"}}},
-		}})))
+		}}))})
 		description, err := plugin.Describe(t.Context(), binary)
 		if err != nil {
 			t.Fatal(err)
@@ -360,11 +372,11 @@ func TestExecutableProtocol(t *testing.T) {
 			map[string]any{"name": "other.build", "kind": "resource"},
 			map[string]any{"name": "other.build", "kind": "resource", "resource": map[string]string{"apiVersion": "example.test/v1"}},
 		} {
-			t.Setenv("STEMMA_ECHO_RESPONSE", string(raw(t, map[string]any{"output": map[string]any{
+			testproject.Echo(t, map[string]string{"response": string(raw(t, map[string]any{"output": map[string]any{
 				"name": "other", "version": "2.0.0",
 				"interfaces": map[string]int{"reconcile": plugin.ReconcileInterface + 1, "resource": plugin.ResourceInterface + 1},
 				"operations": []any{operation},
-			}})))
+			}}))})
 			if _, err := plugin.Describe(t.Context(), binary); err == nil {
 				t.Errorf("accepted operation identity %v", operation)
 			}
@@ -403,6 +415,15 @@ func TestRegistryContracts(t *testing.T) {
 	}
 	if err := registry.Register(operation, handler); err == nil {
 		t.Fatal("duplicate operation replaced original handler")
+	}
+	lookedUp, ok := registry.Lookup(operation.Name)
+	if !ok || lookedUp.Name != operation.Name {
+		t.Fatal("registered operation not found")
+	}
+	lookedUp.Methods[0] = "modified"
+	lookedUp.InputSchema[0] = '!'
+	if got, ok := registry.Lookup(operation.Name); !ok || got.Methods[0] == "modified" || !json.Valid(got.InputSchema) {
+		t.Fatal("lookup exposed the registry's mutable contract")
 	}
 	if err := registry.Register(echoOperation("fixture.other"), handler); err != nil {
 		t.Fatal(err)

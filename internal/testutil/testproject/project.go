@@ -2,6 +2,7 @@
 package testproject
 
 import (
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -25,6 +26,17 @@ func write(t testing.TB, filename, data string) {
 	if err := os.WriteFile(filename, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Echo configures the executable fixture independently of the plugin environment.
+func Echo(t testing.TB, options map[string]string) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	data, err := json.Marshal(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, "echo.json", string(data))
 }
 
 // ReadLock returns a project's lock documents in path order, each after its

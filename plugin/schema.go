@@ -13,11 +13,21 @@ import (
 // ValidateSchema validates data against a self-contained JSON Schema. Schemas
 // default to draft 2020-12. External network and filesystem resources are disabled.
 func ValidateSchema(schema, data json.RawMessage) error {
-	compiled, err := compileSchema(schema)
+	validate, err := CompileSchema(schema)
 	if err != nil {
 		return err
 	}
-	return validateData(compiled, data)
+	return validate(data)
+}
+
+// CompileSchema builds a reusable validator with the same resource and size
+// limits as ValidateSchema.
+func CompileSchema(schema json.RawMessage) (func(json.RawMessage) error, error) {
+	compiled, err := compileSchema(schema)
+	if err != nil {
+		return nil, err
+	}
+	return func(data json.RawMessage) error { return validateData(compiled, data) }, nil
 }
 
 func compileSchema(schema json.RawMessage) (*jsonschema.Schema, error) {

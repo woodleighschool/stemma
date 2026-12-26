@@ -1,6 +1,9 @@
 package plugin
 
-import "errors"
+import (
+	"encoding/json"
+	"errors"
+)
 
 // Retention keeps the current publication and the most recent others a
 // destination holds for the same software. Providers order that family from the
@@ -15,4 +18,12 @@ func (r Retention) Validate() error {
 		return errors.New("retention.keep must be at least 1")
 	}
 	return nil
+}
+
+// RetentionPin pairs one publication's relationship fields (x-stemma-pin)
+// with the resource identities (x-stemma-identity) they reference. Each
+// publication can use different native names for the same resource key.
+type RetentionPin struct {
+	Metadata json.RawMessage            `json:"metadata"`
+	Targets  map[string]json.RawMessage `json:"targets,omitempty"`
 }
