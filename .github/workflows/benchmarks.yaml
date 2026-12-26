@@ -10,7 +10,8 @@ on:
       - internal/**
       - plugin/**
       - go.*
-      - .mise/**
+      - .mise.toml
+      - mise.lock
       - .github/workflows/benchmarks.yaml
   pull_request:
     branches:
