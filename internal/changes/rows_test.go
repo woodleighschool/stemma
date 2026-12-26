@@ -64,7 +64,7 @@ func TestInputRowsLeadWithTheChange(t *testing.T) {
 		"refreshed evidence": {lock.InputChange{Kind: lock.Refreshed, Before: versioned, After: &refreshed}, "3.22.6\n  evidence.homebrew.cask.macos: 12 → 13\n"},
 		"refreshed version":  {lock.InputChange{Kind: lock.Refreshed, Before: versioned, After: &fullVersion}, "3.22.6 → 3.22.6,12345\n"},
 	} {
-		got := plain(InputRows([]lock.InputChange{test.change}, false))
+		got := plain(InputRows([]lock.InputChange{test.change}, false, true))
 		if !strings.HasPrefix(got, test.want) {
 			t.Errorf("%s: got %q want %q", name, got, test.want)
 		}
@@ -72,7 +72,7 @@ func TestInputRowsLeadWithTheChange(t *testing.T) {
 			t.Errorf("%s repeated the version below its headline: %s", name, got)
 		}
 	}
-	got := plain(InputRows([]lock.InputChange{{Input: "orbit", Kind: lock.Updated, Before: versioned, After: bumped}}, true))
+	got := plain(InputRows([]lock.InputChange{{Input: "orbit", Kind: lock.Updated, Before: versioned, After: bumped}}, true, true))
 	want := "orbit: 3.22.6 → 4.0.0\n" +
 		"  content.filename: UnityHubSetup-3.22.6-arm64.dmg → UnityHubSetup-4.0.0-arm64.dmg\n" +
 		"  content.sha256: eeeeeeeeeeee… → 222222222222…\n" +
@@ -134,16 +134,24 @@ func TestPublicationRowsStateTheVersionClientsGet(t *testing.T) {
 			engine.Publication{Destination: "jamf", Error: "401 Unauthorized\nthe client secret was rejected"},
 			"jamf: failed\n  401 Unauthorized\n  the client secret was rejected\n",
 		},
+		"version reached before a later failure": {
+			engine.Publication{Destination: "woodstar", Status: engine.StatusFailed, Previous: "1.0", Version: "2.0", Error: "targets rejected"},
+			"woodstar: failed\n  targets rejected\n  1.0 → 2.0\n",
+		},
+		"private publication failed after an upload": {
+			engine.Publication{Destination: "woodstar", Status: engine.StatusFailed, Withheld: &engine.WithheldChanges{Uploads: 1}, Error: "targets rejected"},
+			"woodstar: failed\n  targets rejected\n  updated (values withheld, 1 upload)\n",
+		},
 		"destination without versions": {
 			engine.Publication{Destination: "custom", Fields: []plugin.FieldChange{field("config", `{}`, `{"a":1}`)}},
 			"custom: updated\n  config.a: (absent) → 1\n",
 		},
 	} {
-		if got := plain([]Row{PublicationRow(test.publication)}); got != test.want {
+		if got := plain([]Row{PublicationRow(test.publication, true)}); got != test.want {
 			t.Errorf("%s: got %q want %q", name, got, test.want)
 		}
 	}
-	details := plain([]Row{PublicationRow(engine.Publication{Destination: "woodstar", Version: "2", Previous: "1", Uploads: installer(strings.Repeat("a", 64), strings.Repeat("b", 64)), Fields: []plugin.FieldChange{field("pkginfo.installed_size", "100", "120")}})})
+	details := plain([]Row{PublicationRow(engine.Publication{Destination: "woodstar", Version: "2", Previous: "1", Uploads: installer(strings.Repeat("a", 64), strings.Repeat("b", 64)), Fields: []plugin.FieldChange{field("pkginfo.installed_size", "100", "120")}}, true)})
 	if !strings.Contains(details, "pkginfo.installed_size (KiB): 100 → 120") || !strings.Contains(details, "digest: aaaaaaaaaaaa… → bbbbbbbbbbbb…") {
 		t.Errorf("details hide content fields or digests:\n%s", details)
 	}
@@ -165,5 +173,39 @@ func TestSummaryCountsResourcesInOneGrammar(t *testing.T) {
 		if got := Summary(test.method, test.summary).String(); got != test.want {
 			t.Errorf("%s: got %q want %q", test.method, got, test.want)
 		}
+	}
+}
+
+func TestPublicationDetailsKeepDecisionsVisible(t *testing.T) {
+	p := engine.Publication{
+		Destination: "repo", Version: "2", Repairs: []string{"catalog testing"}, Removed: []string{"0.5"},
+		Fields: []plugin.FieldChange{
+			{Field: "pkginfo.name", After: json.RawMessage(`"Example"`)},
+			{Field: "pkginfo.category", After: json.RawMessage(`"Utilities"`)},
+			{Field: "pkginfo.display_name", After: json.RawMessage(`"Example App"`)},
+			{Field: "scope", After: json.RawMessage(`"Staff"`)},
+		},
+		Origins: map[string]string{"pkginfo.name": "software.name", "pkginfo.category": "explicit", "pkginfo.display_name": "expression"},
+	}
+	text := func(verbose bool) string { return plain([]Row{PublicationRow(p, verbose)}) }
+	short := text(false)
+	if strings.Contains(short, "pkginfo.name") || strings.Contains(short, "rebuild") {
+		t.Errorf("routine details: %s", short)
+	}
+	for _, want := range []string{"Utilities", "Example App", "Staff", "prune package 0.5"} {
+		if !strings.Contains(short, want) {
+			t.Errorf("missing %q: %s", want, short)
+		}
+	}
+	if full := text(true); !strings.Contains(full, "pkginfo.name: Example") || !strings.Contains(full, "rebuild catalog testing") {
+		t.Errorf("verbose: %s", full)
+	}
+	p.Previous = "2"
+	if same := text(false); !strings.Contains(same, "pkginfo.name: Example") || !strings.Contains(same, "rebuild catalog testing") {
+		t.Errorf("same version: %s", same)
+	}
+	p.Previous, p.Error = "", "write failed"
+	if failed := text(false); !strings.Contains(failed, "pkginfo.name: Example") || !strings.Contains(failed, "rebuild catalog testing") {
+		t.Errorf("partial: %s", failed)
 	}
 }

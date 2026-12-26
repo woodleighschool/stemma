@@ -34,7 +34,7 @@ func TestNewAppReportsItsInitialFields(t *testing.T) {
 	}
 	want := map[string]string{
 		"display_name": `"Fixture"`, "description": `"Test app"`, "publisher": `"Fixture Publisher"`,
-		"install_command": `"setup.cmd"`, "uninstall_command": `"setup.cmd /remove"`, "minimum_windows_release": `"Windows11_23H2"`,
+		"install_command": "", "uninstall_command": "", "minimum_windows_release": `"Windows11_23H2"`,
 		"architectures": `["x64"]`, "install_experience.run_as": `"system"`, "setup_file": `"setup.cmd"`,
 		"detection":   `[{"product_code":"{AC01F3D3-C5D5-40DB-9E8C-ED53982E17ED}","type":"msi"}]`,
 		"assignments": `[{"group":"group-1","intent":"required"}]`,
@@ -186,5 +186,27 @@ func TestVersionClearWritesWithoutUploading(t *testing.T) {
 	writes = fake.writes
 	if result, err := reconcileRequest(t, c, req); err != nil || result.Changed() || fake.writes != writes {
 		t.Fatalf("retry: %+v, %v", result, err)
+	}
+}
+
+func TestReplacingInstallCommandsDoesNotReportOldCredentials(t *testing.T) {
+	fake, c := newGraphFixture(t)
+	req := fixtureRequest(t)
+	if _, err := reconcileRequest(t, c, req); err != nil {
+		t.Fatal(err)
+	}
+	fake.mu.Lock()
+	fake.app["installCommandLine"] = "msiexec /i Example.msi TOKEN=old-credential"
+	fake.app["uninstallCommandLine"] = "setup.cmd /remove TOKEN=old-credential"
+	fake.mu.Unlock()
+	for _, method := range []string{"plan", "apply"} {
+		req.Method = method
+		response, err := reconcileRequest(t, c, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []plugin.FieldChange{{Field: "install_command"}, {Field: "uninstall_command"}}; !reflect.DeepEqual(response.Fields, want) {
+			t.Errorf("%s should report only the changed command names", method)
+		}
 	}
 }

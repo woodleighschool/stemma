@@ -19,7 +19,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/caarlos0/env/v11"
 	"github.com/dustin/go-humanize"
 	"github.com/spf13/cobra"
 	"github.com/woodleighschool/stemma/internal/cas"
@@ -51,11 +50,19 @@ func main() {
 	}
 	err = finish(err)
 	cancel()
-	if errors.Is(err, errInterrupted) {
-		os.Exit(130)
-	}
-	if err != nil {
-		os.Exit(1)
+	os.Exit(exitCode(err))
+}
+
+func exitCode(err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, errInterrupted):
+		return 130
+	case err == reconcile.ErrProposalsFailed: //nolint:errorlint // A joined I/O failure is a general failure.
+		return 2
+	default:
+		return 1
 	}
 }
 
@@ -77,19 +84,8 @@ func interruptContext() (context.Context, context.CancelFunc, context.CancelFunc
 	return ctx, func() { cancel(context.Canceled) }, func() { cancel(errInterrupted) }
 }
 
-// environment holds the process environment values commands start with.
-type environment struct {
-	// Jobs bounds independent package preparations; acquisition and publication stay serial.
-	Jobs         int    `env:"STEMMA_JOBS" envDefault:"2"`
-	CacheDir     string `env:"STEMMA_CACHE_DIR"`
-	CacheMaxSize string `env:"STEMMA_CACHE_MAX_SIZE" envDefault:"32GiB"`
-	// GHToken and GitHubToken authenticate release lookups of GitHub sources
-	// that declare no token. GH_TOKEN wins, as it does for the GitHub CLI.
-	GHToken     string `env:"GH_TOKEN"`
-	GitHubToken string `env:"GITHUB_TOKEN"`
-}
-
-func (e environment) githubToken() string { return cmp.Or(e.GHToken, e.GitHubToken) }
+// GH_TOKEN takes precedence as it does in the GitHub CLI.
+func githubToken() string { return cmp.Or(os.Getenv("GH_TOKEN"), os.Getenv("GITHUB_TOKEN")) }
 
 // cli is what every command shares: the project and cache flags, the GitHub
 // token, and the output that renders progress and reports.
@@ -105,14 +101,25 @@ type cli struct {
 }
 
 func command(out, errOut io.Writer, interrupt func()) (*cobra.Command, func(error) error) {
-	settings, settingsErr := env.ParseAs[environment]()
 	display := newCommandOutput(out, errOut)
 	display.interrupt = interrupt
-	c := &cli{out: finalWriter{Writer: out, output: display}, display: display, githubToken: settings.githubToken()}
+	c := &cli{out: finalWriter{Writer: out, output: display}, display: display, githubToken: githubToken()}
 	root := &cobra.Command{Use: "stemma", Short: "Resolve, prepare and publish reviewed software artifacts", SilenceErrors: true, SilenceUsage: true, Version: version}
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
-		if settingsErr != nil {
-			return settingsErr
+		if !cmd.Flags().Changed("jobs") {
+			if value := os.Getenv("STEMMA_JOBS"); value != "" {
+				n, err := strconv.Atoi(value)
+				if err != nil {
+					return errors.New("STEMMA_JOBS must be an integer")
+				}
+				c.jobs = n
+			}
+		}
+		if !cmd.Flags().Changed("cache-dir") {
+			c.cacheDir = os.Getenv("STEMMA_CACHE_DIR")
+		}
+		if !cmd.Flags().Changed("cache-max-size") {
+			c.cacheSize = cmp.Or(os.Getenv("STEMMA_CACHE_MAX_SIZE"), c.cacheSize)
 		}
 		if c.jobs < 1 {
 			return errors.New("jobs must be at least 1")
@@ -124,15 +131,15 @@ func command(out, errOut io.Writer, interrupt func()) (*cobra.Command, func(erro
 		c.cachePolicy = policy
 		return display.start(cmd)
 	}
-	root.SetVersionTemplate(fmt.Sprintf("stemma: %s (commit %s, built %s)\n", version, commit, date))
-	root.PersistentFlags().IntVar(&c.jobs, "jobs", settings.Jobs, "Maximum parallel preparations; acquisition and publication remain serial")
+	root.SetVersionTemplate("{{.Name}} {{.Version}}\n")
+	root.PersistentFlags().IntVar(&c.jobs, "jobs", 2, "Maximum resources to acquire and prepare concurrently")
 	root.PersistentFlags().Bool("no-progress", false, "Disable progress display")
 	root.SetOut(c.out)
 	root.SetErr(errOut)
 	root.PersistentFlags().StringVar(&c.rootDir, "root", "", "Stemma project directory (discovered from the current directory)")
 	root.PersistentFlags().StringVar(&c.configPath, "config", "", "Path to stemma.yaml")
-	root.PersistentFlags().StringVar(&c.cacheDir, "cache-dir", settings.CacheDir, "Disposable content cache directory")
-	root.PersistentFlags().StringVar(&c.cacheSize, "cache-max-size", settings.CacheMaxSize, "Soft retained-cache budget; 0 disables automatic content eviction")
+	root.PersistentFlags().StringVar(&c.cacheDir, "cache-dir", "", "Disposable content cache directory")
+	root.PersistentFlags().StringVar(&c.cacheSize, "cache-max-size", "32GiB", "Soft retained-cache budget; 0 disables automatic content eviction")
 	root.AddCommand(c.versionCommand(), c.schemaCommand(), c.validateCommand(), c.mcpCommand())
 	for _, method := range []string{"update", "prepare", "signature", "icon", "plan", "apply"} {
 		root.AddCommand(c.runCommand(method))
@@ -151,7 +158,7 @@ func (c *cli) versionCommand() *cobra.Command {
 		if *asJSON {
 			return writeJSON(c.out, map[string]string{"version": version, "commit": commit, "date": date})
 		}
-		_, err := fmt.Fprintf(c.out, "stemma: %s (commit %s, built %s)\n", version, commit, date)
+		_, err := fmt.Fprintf(c.out, "stemma %s (commit %s, built %s)\n", version, commit, date)
 		return err
 	}
 	return cmd
@@ -196,17 +203,18 @@ func (c *cli) schemaCommand() *cobra.Command {
 }
 
 func (c *cli) validateCommand() *cobra.Command {
-	var offline bool
-	cmd := &cobra.Command{Use: "validate", Short: "Validate the catalog as written, without environment values, locks or software acquisition", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	var offline, locked bool
+	cmd := &cobra.Command{Use: "validate", Short: "Check catalog declarations without environment values or software acquisition", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		path, err := c.project()
 		if err != nil {
 			return err
 		}
-		if err := engine.ValidateProject(cmd.Context(), engine.Options{ConfigPath: path, CacheDir: c.cacheDir, Lock: lock.Options{Offline: offline}}); err != nil {
+		if err := engine.ValidateProject(cmd.Context(), engine.Options{ConfigPath: path, CacheDir: c.cacheDir, Jobs: c.jobs, CheckLock: locked, Lock: lock.Options{Offline: offline}}); err != nil {
 			return err
 		}
 		return printResult(c.out, filepath.Base(path), "valid")
 	}}
+	cmd.Flags().BoolVar(&locked, "locked", false, "Check that lock entries cover the default run and name declared resources")
 	cmd.Flags().BoolVar(&offline, "offline", false, "Use cached plugins without contacting a registry")
 	return cmd
 }
@@ -238,6 +246,12 @@ func (c *cli) runCommand(method string) *cobra.Command {
 	var profiles []string
 	cmd := &cobra.Command{Use: method + " [Kind/name...]", Short: runShort[method]}
 	jsonFlag(cmd)
+	switch method {
+	case "update":
+		cmd.Flags().BoolP("verbose", "v", false, "Show unchanged resources and changed lock fields")
+	case "plan", "apply":
+		cmd.Flags().BoolP("verbose", "v", false, "Show unchanged resources, derived fields, rebuilds and upload details")
+	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		path, err := c.project()
 		if err != nil {
@@ -248,6 +262,7 @@ func (c *cli) runCommand(method string) *cobra.Command {
 				return err
 			}
 		}
+		c.display.explicit = len(args) != 0
 		report, runErr := engine.Run(cmd.Context(), engine.Options{ConfigPath: path, CacheDir: c.cacheDir, Jobs: c.jobs, GitHubToken: c.githubToken, Method: method, Resources: args, Profiles: profiles, ChangedSince: changedSince, Icons: icons, Input: input, Started: c.display.started, ResourceDone: func(resource engine.ResourceReport) error {
 			return c.display.resourceDone(method, resource)
 		}, Lock: lock.Options{Offline: offline}})
@@ -325,15 +340,21 @@ func (c *cli) artifactCommand() *cobra.Command {
 
 func (c *cli) reconcileCommand() *cobra.Command {
 	var stateDir string
+	var reapply bool
 	cmd := &cobra.Command{Use: "reconcile", Short: "Apply the reviewed branch of this checkout and propose lock updates as pull requests", Args: cobra.NoArgs}
 	jsonFlag(cmd)
-	cmd.Flags().StringVar(&stateDir, "state-dir", os.Getenv("STEMMA_STATE_DIR"), "Directory recording the last reviewed commit applied in full")
+	cmd.Flags().BoolP("verbose", "v", false, "Show unchanged resources and proposals, derived fields, rebuilds and upload details")
+	cmd.Flags().BoolVar(&reapply, "reapply", false, "Apply the reviewed commit again after a settings change or destination drift")
+	cmd.Flags().StringVar(&stateDir, "state-dir", "", "Directory recording the last reviewed commit applied in full")
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		path, err := c.project()
 		if err != nil {
 			return err
 		}
-		report, runErr := reconcile.Run(cmd.Context(), reconcile.Options{ConfigPath: path, CacheDir: c.cacheDir, StateDir: stateDir, Jobs: c.jobs, GitHubToken: c.githubToken, Started: c.display.started, ResourceDone: c.display.resourceDone, ApplyDone: c.display.applyDone, ProposalDone: c.display.proposalDone})
+		if !cmd.Flags().Changed("state-dir") {
+			stateDir = os.Getenv("STEMMA_STATE_DIR")
+		}
+		report, runErr := reconcile.Run(cmd.Context(), reconcile.Options{ConfigPath: path, CacheDir: c.cacheDir, StateDir: stateDir, Reapply: reapply, Jobs: c.jobs, GitHubToken: c.githubToken, Started: c.display.started, ResourceDone: c.display.resourceDone, ApplyDone: c.display.applyDone, ProposalDone: c.display.proposalDone})
 		c.result = func() error {
 			if err := c.display.reconciled(c.out, report); err != nil {
 				return fmt.Errorf("write report: %w", err)

@@ -131,8 +131,9 @@ func body(set changeset, plan planned) string {
 		text.WriteString("The reconcile report has the details.\n")
 	}
 	text.WriteString("\n---\n\n")
-	text.WriteString("♻ **Rebasing**: Whenever the reviewed branch moves, unless someone else pushes to this branch.\n\n")
-	fmt.Fprintf(&text, "🔕 **Ignore**: Close this PR and Stemma won't propose %s.\n", ignore)
+	text.WriteString("After merge, Stemma reconciles the entire reviewed catalog, including any drift outside this plan.\n\n")
+	text.WriteString("Stemma rebases this PR when the reviewed branch moves unless someone else pushes to this branch.\n\n")
+	fmt.Fprintf(&text, "Close this PR and Stemma won't propose %s.\n", ignore)
 	return text.String()
 }
 
@@ -315,7 +316,7 @@ func boolOrder(a, b bool) int {
 func sourceChange(c change) string {
 	inputs := lock.DiffInputs(map[string]map[string]source.Entry{"": c.before}, map[string]map[string]source.Entry{"": c.after})
 	var parts []string
-	for _, row := range changes.InputRows(inputs, len(c.after) > 1 || len(c.before) > 1) {
+	for _, row := range changes.InputRows(inputs, len(c.after) > 1 || len(c.before) > 1, true) {
 		part := cell(row.Summary.String())
 		if row.Subject != "" {
 			part = code(row.Subject) + ": " + part

@@ -66,7 +66,6 @@ func TestReconcileStreamsOutcomesAndCountsProposals(t *testing.T) {
 		want := "✓ main@0123456789ab: applied in 1m5s\n  2 resources, 3 destination changes\n" +
 			"✓ MacSoftware/chrome: created\n  pull request: https://github.example/pull/1\n  MacSoftware/chrome 129: 3 planned changes across 1 destination\n" +
 			"✗ MacSoftware/broken: failed\n  download returned HTTP 404\n" +
-			"✓ MacSoftware/firefox: unchanged\n  pull request: https://github.example/pull/2\n" +
 			"\n3 proposals: 1 created, 1 failed, 1 unchanged.\n"
 		if out.String() != want {
 			t.Fatalf("interactive=%v:\n%s\nwant:\n%s", interactive, out.String(), want)
@@ -150,5 +149,19 @@ func TestFailedProposalRetainsItsPullRequest(t *testing.T) {
 	row := proposalRow(reconcile.Proposal{Error: "planning failed", PullRequest: "https://example.test/pulls/1"})
 	if row.Summary.String() != "failed" || len(row.Details) != 2 || row.Details[0].String() != "planning failed" || row.Details[1].String() != "pull request: https://example.test/pulls/1" {
 		t.Fatalf("failed proposal lost its result: %+v", row)
+	}
+}
+
+func TestReconcileExitCodes(t *testing.T) {
+	for _, test := range []struct {
+		err  error
+		want int
+	}{
+		{nil, 0}, {reconcile.ErrFailed, 1}, {reconcile.ErrProposalsFailed, 2},
+		{errors.Join(reconcile.ErrProposalsFailed, errors.New("write report")), 1}, {errInterrupted, 130},
+	} {
+		if got := exitCode(test.err); got != test.want {
+			t.Errorf("%v: exit %d, want %d", test.err, got, test.want)
+		}
 	}
 }

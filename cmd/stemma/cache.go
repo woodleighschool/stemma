@@ -18,7 +18,7 @@ import (
 func parseCachePolicy(value string) (cas.Policy, error) {
 	size, err := humanize.ParseBytes(value)
 	if err != nil || size > math.MaxInt64 {
-		return cas.Policy{}, fmt.Errorf("invalid cache-max-size %q: use a size such as 32GiB, or 0 to disable eviction", value)
+		return cas.Policy{}, errors.New("invalid cache-max-size: use a size such as 32GiB, or 0 to disable eviction")
 	}
 	return cas.Policy{MaxSize: int64(size)}, nil
 }

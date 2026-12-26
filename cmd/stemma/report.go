@@ -37,7 +37,7 @@ func keyName(key string) string {
 // introduce a child scope. Every scope owns its indented details.
 func renderRows(style textStyle, subject string, status engine.Status, rows []changes.Row) string {
 	var text strings.Builder
-	heading := resultHeading(changes.Text(subject), status)
+	heading := style.resultHeading(changes.Text(subject), status)
 	if len(rows) == 1 && rows[0].Subject == "" {
 		style.writeHeading(&text, "", heading, rows[0].Summary)
 		for _, detail := range rows[0].Details {
@@ -62,7 +62,7 @@ func renderRows(style textStyle, subject string, status engine.Status, rows []ch
 }
 
 // resourceRows are a resource's rows for the command that ran.
-func resourceRows(method string, resource engine.ResourceReport, namedInputs bool) []changes.Row {
+func (o *commandOutput) resourceRows(method string, resource engine.ResourceReport) []changes.Row {
 	if resource.Status == engine.StatusUnchanged && (method == "update" || method == "plan" || method == "apply") {
 		var versions []string
 		for _, publication := range resource.Publications {
@@ -88,7 +88,7 @@ func resourceRows(method string, resource engine.ResourceReport, namedInputs boo
 			if publication.Status == "" {
 				continue
 			}
-			rows = append(rows, changes.PublicationRow(publication))
+			rows = append(rows, changes.PublicationRow(publication, o.verbose))
 		}
 		if resource.Error != "" && !failed {
 			rows = append(rows, changes.Failed("", resourceError(resource)))
@@ -105,7 +105,7 @@ func resourceRows(method string, resource engine.ResourceReport, namedInputs boo
 	}
 	switch method {
 	case "update":
-		if rows := changes.InputRows(resource.Inputs, namedInputs); len(rows) > 0 {
+		if rows := changes.InputRows(resource.Inputs, o.namedInputs[resourceName(resource)], o.verbose); len(rows) > 0 {
 			return rows
 		}
 	case "prepare", "signature":
@@ -192,7 +192,7 @@ func resourceError(resource engine.ResourceReport) string {
 }
 
 func writeError(text *strings.Builder, style textStyle, indent, message string) {
-	style.writeHeading(text, indent, resultHeading("Error", engine.StatusFailed), nil)
+	style.writeHeading(text, indent, style.resultHeading("Error", engine.StatusFailed), nil)
 	for _, line := range errorLines(message) {
 		style.writeLine(text, indent+"  ", changes.Line{{Role: changes.Failure, Text: line}})
 	}

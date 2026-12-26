@@ -38,7 +38,7 @@ func TestWrappedReportsKeepOwnersAndCompleteValues(t *testing.T) {
 	for _, width := range []int{48, 100} {
 		for _, colour := range []bool{false, true} {
 			t.Run(fmt.Sprintf("width=%d/colour=%t", width, colour), func(t *testing.T) {
-				text := renderRows(textStyle{enabled: colour, width: width}, resourceName(resource), resource.Status, resourceRows("apply", resource, false))
+				text := renderRows(textStyle{enabled: colour, width: width}, resourceName(resource), resource.Status, (&commandOutput{verbose: true}).resourceRows("apply", resource))
 				plain := ansi.ReplaceAllString(text, "")
 				for _, want := range []string{"MacSoftware/example", "intune", "jamf", "url", "script"} {
 					if !strings.Contains(plain, want) {

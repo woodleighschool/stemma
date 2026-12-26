@@ -94,10 +94,10 @@ func replaced(before, after string) Line {
 
 // InputRows describe one resource's lock changes. Inputs are named only when
 // the resource declares more than one.
-func InputRows(inputs []lock.InputChange, named bool) []Row {
+func InputRows(inputs []lock.InputChange, named, verbose bool) []Row {
 	rows := make([]Row, 0, len(inputs))
 	for _, input := range inputs {
-		row := inputRow(input)
+		row := inputRow(input, verbose)
 		switch {
 		case named:
 			row.Subject = input.Input
@@ -110,14 +110,7 @@ func InputRows(inputs []lock.InputChange, named bool) []Row {
 	return rows
 }
 
-func inputRow(change lock.InputChange) Row {
-	var before, after map[string]any
-	if change.Before != nil {
-		before = entryFields(*change.Before)
-	}
-	if change.After != nil {
-		after = entryFields(*change.After)
-	}
+func inputRow(change lock.InputChange, verbose bool) Row {
 	var row Row
 	switch change.Kind {
 	case lock.Added:
@@ -144,6 +137,17 @@ func inputRow(change lock.InputChange) Row {
 		if change.Before.Version != change.After.Version {
 			row.Summary = replaced(identity(*change.Before), identity(*change.After))
 		}
+	}
+	// A refresh without new bytes needs the field change to explain it.
+	if !verbose && change.Kind != lock.Refreshed {
+		return row
+	}
+	var before, after map[string]any
+	if change.Before != nil {
+		before = entryFields(*change.Before)
+	}
+	if change.After != nil {
+		after = entryFields(*change.After)
 	}
 	delete(before, "version")
 	delete(after, "version")
@@ -280,6 +284,9 @@ func Summary(method string, s engine.Summary) Line {
 		return Line{{Strong, plural(s.Resources, "resource") + "."}}
 	}
 	line = append(line, parts...)
+	if s.Partial > 0 {
+		line = append(line, Span{Notable, "; partial changes on " + plural(s.Partial, "resource")})
+	}
 	if s.Removed > 0 && word.pruned != "" {
 		line = append(line, Span{Plain, "; " + plural(s.Removed, "package") + " " + word.pruned})
 	}

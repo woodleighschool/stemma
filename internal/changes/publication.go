@@ -11,24 +11,34 @@ import (
 
 // PublicationRow renders the same change for plan and apply. The command's
 // summary distinguishes proposed changes from completed ones.
-func PublicationRow(p engine.Publication) Row {
+func PublicationRow(p engine.Publication, verbose bool) Row {
 	if p.Status == engine.StatusBlocked {
 		return BlockedBy(p.Destination, p.BlockedBy)
 	}
 	row := Row{Subject: p.Destination, Summary: PublicationHeadline(p)}
 	if p.Error != "" {
 		row = Failed(p.Destination, p.Error)
+		if p.VersionChanged() || p.Withheld != nil {
+			row.Details = append(row.Details, PublicationHeadline(p))
+		}
 	}
-	row.Details = append(row.Details, publicationFields(p)...)
+	compact := !verbose && p.Error == "" && p.VersionChanged()
+	row.Details = append(row.Details, publicationFields(p, compact && p.Previous == "")...)
 	for _, u := range p.Uploads {
+		if compact && u.Name == plugin.UploadInstaller && u.Reason == "" {
+			continue
+		}
 		label := "upload " + Text(u.Name)
 		upload := Line{{Label, label}}
-		if u.Filename != "" && (p.Error != "" || u.Filename != p.Version) {
+		if verbose && u.Filename != "" && (p.Error != "" || u.Filename != p.Version) {
 			upload = Line{{Label, label + ": "}, {Plain, Text(u.Filename)}}
 		}
 		row.Details = append(row.Details, upload)
 		if u.Reason != "" {
 			row.Details = append(row.Details, Line{{Old, "  " + Text(u.Reason)}})
+		}
+		if !verbose {
+			continue
 		}
 		digest := Line{{Label, "  digest: "}}
 		if u.Before != "" && u.Before != u.After {
@@ -39,8 +49,10 @@ func PublicationRow(p engine.Publication) Row {
 		}
 		row.Details = append(row.Details, digest)
 	}
-	for _, repair := range p.Repairs {
-		row.Details = append(row.Details, Line{{New, "rebuild " + Text(repair)}})
+	if !compact {
+		for _, repair := range p.Repairs {
+			row.Details = append(row.Details, Line{{New, "rebuild " + Text(repair)}})
+		}
 	}
 	if len(p.Removed) > 0 {
 		row.Details = append(row.Details, Line{{Removed, PruneDetail(p.Removed)}})
@@ -48,7 +60,7 @@ func PublicationRow(p engine.Publication) Row {
 	return row
 }
 
-func publicationFields(p engine.Publication) []Line {
+func publicationFields(p engine.Publication, omitDerived bool) []Line {
 	if len(p.Fields) == 0 {
 		return nil
 	}
@@ -60,6 +72,9 @@ func publicationFields(p engine.Publication) []Line {
 	var previous fieldMember
 	var heading int
 	for _, field := range fields {
+		if origin := p.Origins[field.Field]; omitDerived && origin != "" && origin != "explicit" && origin != "expression" {
+			continue
+		}
 		// A filename used as publication identity is already in the headline.
 		if p.Error == "" && p.Version != "" && field.Field == "filename" && decode(field.After) == p.Version {
 			if len(field.Before) == 0 && p.Previous == "" || decode(field.Before) == p.Previous {
@@ -119,6 +134,17 @@ func namedField(metadata map[string]any, path string) (fieldMember, string) {
 // PublicationHeadline identifies the version or content being published.
 func PublicationHeadline(p engine.Publication) Line {
 	switch {
+	case p.Withheld != nil:
+		details := []string{"values withheld"}
+		for _, count := range []struct {
+			n    int
+			noun string
+		}{{p.Withheld.Uploads, "upload"}, {p.Withheld.Repairs, "repair"}, {p.Withheld.Removed, "prune"}} {
+			if count.n > 0 {
+				details = append(details, plural(count.n, count.noun))
+			}
+		}
+		return Line{{New, "updated"}, {Old, " (" + strings.Join(details, ", ") + ")"}}
 	case p.Version == "" && (len(p.Uploads) > 0 || len(p.Fields) > 0 || len(p.Removed) > 0 || len(p.Repairs) > 0):
 		return Line{{New, "updated"}}
 	case p.Version == "":
@@ -146,6 +172,9 @@ func PublicationHeadline(p engine.Publication) Line {
 // difference between its values.
 func fieldChange(field plugin.FieldChange) []string {
 	name := Text(field.Field)
+	if len(field.Before) == 0 && len(field.After) == 0 {
+		return []string{name + ": changed"}
+	}
 	switch field.Field {
 	case "pkginfo.installed_size", "pkginfo.installer_item_size":
 		name += " (KiB)"

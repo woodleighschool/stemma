@@ -38,6 +38,7 @@ type Options struct {
 	ConfigPath         string
 	CacheDir, StateDir string
 	Jobs               int
+	Reapply            bool
 	// GitHubToken authenticates release lookups of GitHub sources that declare
 	// no token, ahead of the configured github.com App.
 	GitHubToken string
@@ -56,6 +57,10 @@ type Options struct {
 // ErrFailed reports a run in which a phase or proposal failed. The report
 // carries each failure where it happened.
 var ErrFailed = errors.New("reconcile: a phase failed")
+
+// ErrProposalsFailed means the reviewed branch is applied, but proposing
+// updates failed. A scheduler can handle that separately from publication.
+var ErrProposalsFailed = fmt.Errorf("%w (proposals only)", ErrFailed)
 
 // Report summarises one run. A phase that did not run is absent; Error is the
 // failure that stopped the run before or between them.
@@ -132,7 +137,7 @@ type runner struct {
 // maintenance.
 func Run(ctx context.Context, opts Options) (report Report, runErr error) {
 	defer func() {
-		if runErr != nil && runErr != ErrFailed { //nolint:errorlint // The sentinel alone means the report holds every failure.
+		if runErr != nil && runErr != ErrFailed && runErr != ErrProposalsFailed { //nolint:errorlint // The sentinel alone means the report holds every failure.
 			report.Error = runErr.Error()
 		}
 	}()
@@ -140,6 +145,15 @@ func Run(ctx context.Context, opts Options) (report Report, runErr error) {
 	if err != nil {
 		return report, err
 	}
+	stateLock, err := lockState(r.stateDir)
+	if err != nil {
+		return report, fmt.Errorf("lock reconcile state: %w", err)
+	}
+	defer func() {
+		if err := stateLock.Close(); err != nil {
+			runErr = errors.Join(runErr, err)
+		}
+	}()
 	done := plugin.Stage(ctx, "Fetching origin")
 	head, err := r.sync(ctx)
 	done(err, plugin.Detail(r.base))
@@ -174,8 +188,11 @@ func Run(ctx context.Context, opts Options) (report Report, runErr error) {
 	if err := ctx.Err(); err != nil {
 		return report, err
 	}
-	if apply.Failed() || update.Failed() {
+	if apply.Failed() {
 		return report, ErrFailed
+	}
+	if update.Failed() {
+		return report, ErrProposalsFailed
 	}
 	return report, nil
 }
@@ -308,12 +325,29 @@ func (r *runner) apply(ctx context.Context, head string, reviewed *git.Worktree)
 		result.Error = err.Error()
 		return result
 	}
-	if m.Applied == head {
+	if m.Applied == head && !r.opts.Reapply {
 		result.Skipped = true
 		return result
 	}
 	started := time.Now()
 	defer func() { result.Elapsed = time.Since(started) }()
+	// Keep a failure visible through retries until a complete apply repairs it.
+	current, err := r.host.CommitStatus(ctx, head, applyContext)
+	if err == nil && current != sourcecontrol.Failure && current != sourcecontrol.Pending {
+		err = r.host.SetCommitStatus(ctx, head, sourcecontrol.Status{Name: applyContext, State: sourcecontrol.Pending, Description: "Applying reviewed catalog"})
+	}
+	if err != nil {
+		result.Error = fmt.Sprintf("commit status: %v", err)
+		return result
+	}
+	// Once any write starts, even a reset to the last successful commit
+	// needs a full apply. A new success replaces the marker below.
+	if m.Applied != "" {
+		if err := os.Remove(markerPath(r.stateDir)); err != nil {
+			result.Error = err.Error()
+			return result
+		}
+	}
 	report, applyErr := engine.Run(ctx, r.engineOptions("apply", r.configIn(reviewed), nil))
 	result.Report = &report
 	state, summary := applySummary(report, applyErr)
@@ -322,7 +356,10 @@ func (r *runner) apply(ctx context.Context, head string, reviewed *git.Worktree)
 		summary = failedDescription
 	}
 	failures := []error{engine.Unreported(applyErr)}
-	statusErr := r.host.SetCommitStatus(ctx, head, sourcecontrol.Status{Name: applyContext, State: state, Description: summary})
+	// Allow a final status after SIGTERM without extending a job indefinitely.
+	statusCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	statusErr := r.host.SetCommitStatus(statusCtx, head, sourcecontrol.Status{Name: applyContext, State: state, Description: summary})
 	if statusErr != nil {
 		failures = append(failures, fmt.Errorf("commit status: %w", statusErr))
 	}

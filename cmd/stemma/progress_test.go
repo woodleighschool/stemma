@@ -39,16 +39,18 @@ func TestPersistentResultsClearProgressAndKeepTheirStream(t *testing.T) {
 }
 
 func TestHumanSelectionDoesNotDependOnTerminal(t *testing.T) {
-	unchanged := engine.ResourceReport{Kind: "MacSoftware", Name: "example", Status: engine.StatusUnchanged, Publications: []engine.Publication{{Destination: "repo", Status: engine.StatusUnchanged}}}
+	unchanged := engine.ResourceReport{Kind: "MacSoftware", Name: "example", Status: engine.StatusUnchanged}
 	for _, interactive := range []bool{true, false} {
-		var out bytes.Buffer
-		o := newCommandOutput(&out, io.Discard)
-		o.interactive = interactive
-		if err := o.resourceDone("plan", unchanged); err != nil {
-			t.Fatal(err)
-		}
-		if out.String() != "✓ MacSoftware/example: unchanged\n" {
-			t.Fatal(out.String())
+		for _, mode := range []string{"catalog", "verbose", "explicit"} {
+			var out bytes.Buffer
+			o := newCommandOutput(&out, io.Discard)
+			o.interactive, o.verbose, o.explicit = interactive, mode == "verbose", mode == "explicit"
+			if err := o.resourceDone("plan", unchanged); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(out.String(), "MacSoftware/example: unchanged") != (mode != "catalog") {
+				t.Errorf("interactive=%t %s: %q", interactive, mode, out.String())
+			}
 		}
 	}
 }

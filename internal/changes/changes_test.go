@@ -90,18 +90,9 @@ func compare(field string, before, after json.RawMessage) []string {
 	return difference(Text(field), decode(before), decode(after))
 }
 
-func TestScriptDiffsRetainValues(t *testing.T) {
-	script := json.RawMessage(`"#!/bin/sh\ncurl -H \"Authorization: secret\" https://example.test\n"`)
-	for _, field := range []plugin.FieldChange{
-		{Field: "pkginfo.postinstall_script", Before: json.RawMessage(`"exit 0\n"`), After: script},
-		{Field: "pkginfo.postinstall_script", After: script},
-		{Field: "pkginfo", After: json.RawMessage(`{"postinstall_script":` + string(script) + `}`)},
-		{Field: "pkginfo.postinstall_script", Before: script},
-		{Field: "detection", Before: json.RawMessage(`[{"script":"exit 0\n","type":"script"}]`), After: json.RawMessage(`[{"script":` + string(script) + `,"type":"script"}]`)},
-	} {
-		got := strings.Join(fieldChange(field), "\n")
-		if !strings.Contains(got, "Authorization: secret") || strings.Contains(got, "2 lines") {
-			t.Fatalf("%+v: %s", field, got)
-		}
+func TestWithheldFieldNamesStillExplainTheChange(t *testing.T) {
+	got := strings.Join(fieldChange(plugin.FieldChange{Field: "pkginfo.postinstall_script"}), "\n")
+	if got != "pkginfo.postinstall_script: changed" {
+		t.Fatalf("field = %q", got)
 	}
 }

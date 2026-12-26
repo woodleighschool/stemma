@@ -7,7 +7,7 @@
 
 Stemma is a cross-platform software artifact pipeline for preparing and publishing software.
 
-Build macOS packages from Windows, create Intune `intunewin` files from macOS or Linux, and publish software to Munki, Intune or Jamf. Catalogs define the software Stemma manages, while plugins can extend the pipeline with additional sources, processing and destinations.
+Build macOS packages from Windows, create Intune `intunewin` files from macOS or Linux, and publish software to Munki, Woodstar, Intune or Jamf. Catalogs define the software Stemma manages, while plugins can extend the pipeline with additional sources, processing and destinations.
 
 > [!WARNING]
 > This project may be unstable or have bugs, use with caution.
@@ -19,7 +19,7 @@ Build macOS packages from Windows, create Intune `intunewin` files from macOS or
 - Download software from upstream sources and lock resolved inputs
 - Extract application metadata, versions and icons
 - Prepare artifacts for different deployment platforms
-- Publish to Munki, Intune and Jamf
+- Publish to Munki, Woodstar, Intune and Jamf
 - Preview destination changes before applying them
 - Reconcile a catalog on a schedule, publishing reviewed changes and proposing upstream updates as pull requests
 - Extend sources, processing and destinations through plugins

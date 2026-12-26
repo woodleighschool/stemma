@@ -12,10 +12,10 @@ import (
 )
 
 type terminalProgress struct {
-	program     *tea.Program
-	done        chan struct{}
-	err         error
-	interactive bool
+	program  *tea.Program
+	done     chan struct{}
+	err      error
+	terminal os.FileInfo
 }
 
 func newTerminalProgress(ctx context.Context, out io.Writer, interactive bool, interrupt func()) *terminalProgress {
@@ -25,7 +25,10 @@ func newTerminalProgress(ctx context.Context, out io.Writer, interactive bool, i
 	if !interactive {
 		options = append(options, tea.WithInput(nil), tea.WithoutRenderer())
 	}
-	p := &terminalProgress{program: tea.NewProgram(m, options...), done: make(chan struct{}), interactive: interactive}
+	p := &terminalProgress{program: tea.NewProgram(m, options...), done: make(chan struct{})}
+	if file, ok := out.(*os.File); interactive && ok {
+		p.terminal, _ = file.Stat()
+	}
 	go func() {
 		_, err := p.program.Run()
 		p.err = errors.Join(err, m.err)
@@ -43,11 +46,21 @@ func (p *terminalProgress) update(a activity) { p.program.Send(a) }
 
 func (p *terminalProgress) complete(scope string) { p.program.Send(progressComplete(scope)) }
 
+// Only the terminal hosting the live view can receive prints through it.
+func (p *terminalProgress) sharesTerminal(out io.Writer) bool {
+	file, ok := out.(*os.File)
+	if !ok || p.terminal == nil {
+		return false
+	}
+	info, err := file.Stat()
+	return err == nil && os.SameFile(p.terminal, info)
+}
+
 func (p *terminalProgress) write(out io.Writer, text string) error {
 	if text == "" {
 		return nil
 	}
-	if p.interactive && terminalOutput(out) {
+	if p.sharesTerminal(out) {
 		// Send the print message directly so reports retain their arrival order.
 		p.program.Send(tea.Println(strings.TrimSuffix(text, "\n"))())
 		return nil

@@ -15,6 +15,14 @@ stemma reconcile
 `--root` and `--config` select another project the same way they do for every
 command.
 
+## Catalog visibility
+
+The catalog, lock history and review branches reveal software names, intended
+versions, audiences and update timing. They do not establish what a particular
+device has installed. Keep the operational repository private when those
+details are internal. Publish examples separately without deployment selectors
+or internal endpoints.
+
 ## Four layers
 
 1. **The checkout selects the Git repository.** The project's checkout must be
@@ -148,8 +156,8 @@ job is needed. `STEMMA_CACHE_MAX_SIZE` / `--cache-max-size` sets the soft budget
 (default `32GiB`, `0` disables eviction), with 24-hour recent-use protection.
 See [cache and offline runs](sources.md#cache-and-offline-runs).
 Cache warmth is not part of review approval: the reviewed lock determines which
-content publication may use. The state directory holds only
-`reconcile.json`, the applied marker. It defaults to `.stemma/state` under the
+content publication may use. The state directory holds the applied marker
+(`reconcile.json`) and an exclusive run lock (`reconcile.lock`). It defaults to `.stemma/state` under the
 project root; `STEMMA_STATE_DIR` or `reconcile --state-dir` overrides it. Ignore
 `.stemma/` in Git when using this default. Losing the marker repeats one apply, which
 converges on what the destinations already hold. To take over by hand, stop the
@@ -161,20 +169,30 @@ reviewed identity. If historical content is no longer available, publication
 fails for the affected resource; discovery can independently propose newer
 content for review. Acquisition never repairs missing or stale lock entries.
 
-A successfully applied commit stays skipped on later runs, even if destinations
-drift. Failed or partially applied commits remain eligible for retry.
+The marker tracks the reviewed commit. After rotating a value used in a package
+or metadata, or to correct destination drift, run `stemma reconcile --reapply`
+once with the same state directory. This retires the previous success before
+publication, so a failure or interruption is retried on the next ordinary run.
+A new apply sets a pending commit status. A failed apply stays red through
+retries until the whole catalog succeeds.
 Standalone commands still support `--offline` when cached acquisition is required.
 
 ## Scheduling
 
-Run one instance at a time; a Kubernetes CronJob uses `concurrencyPolicy: Forbid`.
-The shape is the same everywhere:
+Exit `2` means the reviewed commit is applied and only the update phase failed.
+Alert separately on those failures so a vendor outage is distinguishable from
+a failed deployment. Other failures exit `1` and interruption exits `130`.
+Monitor the time since the last successful run too.
 
-- a checkout of the repository, produced by whatever the scheduler already uses
-  to clone, in disposable space;
-- a large cache volume for `STEMMA_CACHE_DIR` that need not be backed up;
-- a small state volume for `STEMMA_STATE_DIR`, which keeps a run from applying
-  an unchanged commit again;
-- the variables `stemma.yaml` references, from the scheduler's secret store;
-- `GH_TOKEN` or `GITHUB_TOKEN` for authenticated release discovery when no
-  github.com App is configured, or to override its credential.
+Use a finite scheduled job. On Kubernetes, set `concurrencyPolicy: Forbid` and
+bound the job with `activeDeadlineSeconds`. Manual and scheduled jobs must use
+the same state volume with working file locks. An overlapping run exits before
+fetching the reviewed branch.
+
+Clone the catalog into disposable space. Persist `STEMMA_CACHE_DIR` for reuse
+and `STEMMA_STATE_DIR` for the marker and run lock. The cache needs space for
+installers. The state directory is small.
+
+Supply the variables referenced in `stemma.yaml` from the scheduler's secret
+store. Use `GH_TOKEN` or `GITHUB_TOKEN` for authenticated release discovery
+when no github.com App is configured, or to override its credential.

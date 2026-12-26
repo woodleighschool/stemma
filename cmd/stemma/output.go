@@ -22,14 +22,15 @@ import (
 // commandOutput owns reports and activity. Interactive output shares one
 // terminal writer; redirected reports use stdout. JSON is one final document.
 type commandOutput struct {
-	activityEnabled bool
-	mu              sync.Mutex
-	out, errOut     io.Writer
-	interactive     bool
-	progress        *terminalProgress
-	interrupt       func()
-	asJSON          bool
-	reconciling     bool
+	activityEnabled   bool
+	mu                sync.Mutex
+	out, errOut       io.Writer
+	interactive       bool
+	progress          *terminalProgress
+	interrupt         func()
+	asJSON            bool
+	reconciling       bool
+	verbose, explicit bool
 	// namedInputs identifies resources that need an input scope in their report.
 	namedInputs map[string]bool
 	streamed    bool
@@ -63,6 +64,7 @@ func newCommandOutput(out, errOut io.Writer) *commandOutput {
 func (o *commandOutput) start(cmd *cobra.Command) error {
 	o.ctx = cmd.Context()
 	o.asJSON, _ = cmd.Flags().GetBool("json")
+	o.verbose, _ = cmd.Flags().GetBool("verbose")
 	switch cmd.Name() {
 	case "schema":
 		o.asJSON = true
@@ -174,7 +176,7 @@ func (o *commandOutput) resourceNotice(resource string, notice plugin.Notice) st
 // resource is in the report with its totals, and a reconcile report holds each
 // failed phase and proposal; the exit status alone says the command failed.
 func commandError(err error) string {
-	if err == reconcile.ErrFailed || err == engine.ErrPluginsFailed { //nolint:errorlint // Joined with anything else, the report was not written.
+	if err == reconcile.ErrFailed || err == reconcile.ErrProposalsFailed || err == engine.ErrPluginsFailed { //nolint:errorlint // Joined with anything else, the report was not written.
 		return ""
 	}
 	if err = engine.Unreported(err); err == nil {
@@ -304,7 +306,12 @@ func (o *commandOutput) resourceDone(method string, resource engine.ResourceRepo
 		// Proposal outcomes carry the lookup and preparation results.
 		return nil
 	}
-	return o.block(renderRows(newTextStyle(o.out), resourceName(resource), resource.Status, resourceRows(method, resource, o.namedInputs[resourceName(resource)])))
+	if !o.verbose && !o.explicit && resource.Status == engine.StatusUnchanged && (method == "plan" || method == "apply" || method == "update") {
+		return nil
+	}
+	style := newTextStyle(o.out)
+	style.planning = method == "plan"
+	return o.block(renderRows(style, resourceName(resource), resource.Status, o.resourceRows(method, resource)))
 }
 
 // applyDone streams the reviewed commit's publication outcome.
@@ -326,7 +333,7 @@ func (o *commandOutput) applyDone(report reconcile.Report) error {
 func (o *commandOutput) proposalDone(proposal reconcile.Proposal) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.asJSON {
+	if o.asJSON || !o.verbose && proposal.Action == "unchanged" && proposal.Error == "" {
 		return nil
 	}
 	status := engine.StatusChanged

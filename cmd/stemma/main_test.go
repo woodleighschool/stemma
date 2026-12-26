@@ -18,7 +18,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caarlos0/env/v11"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/woodleighschool/stemma/internal/engine"
 	"github.com/woodleighschool/stemma/internal/intunewin"
@@ -36,9 +35,29 @@ func TestEnvironmentPrefersTheGitHubCLIToken(t *testing.T) {
 	} {
 		t.Setenv("GH_TOKEN", tc.cli)
 		t.Setenv("GITHUB_TOKEN", tc.workflow)
-		settings, err := env.ParseAs[environment]()
-		if err != nil || settings.githubToken() != tc.want {
-			t.Fatalf("GH_TOKEN=%q GITHUB_TOKEN=%q selected %q: %v", tc.cli, tc.workflow, settings.githubToken(), err)
+		if got := githubToken(); got != tc.want {
+			t.Errorf("selected %q, want %q", got, tc.want)
+		}
+	}
+}
+
+func TestCLIEnvironmentIsPrivateAndFlagsWin(t *testing.T) {
+	const value = "secret-fixture-text"
+	t.Setenv("STEMMA_JOBS", value)
+	t.Setenv("STEMMA_CACHE_MAX_SIZE", value)
+	t.Setenv("STEMMA_STATE_DIR", value)
+	for _, tc := range []struct {
+		args      []string
+		wantError string
+	}{
+		{[]string{"reconcile", "--help"}, ""},
+		{[]string{"version"}, "STEMMA_JOBS"},
+		{[]string{"--jobs", "2", "version"}, "cache-max-size"},
+		{[]string{"--jobs", "2", "--cache-max-size", "0", "version"}, ""},
+	} {
+		out, logs, err := cacheCLI(t, tc.args...)
+		if (err == nil) != (tc.wantError == "") || err != nil && !strings.Contains(err.Error(), tc.wantError) || strings.Contains(out+logs+fmt.Sprint(err), value) {
+			t.Errorf("args=%v: err=%v output=%q diagnostics=%q", tc.args, err, out, logs)
 		}
 	}
 }

@@ -13,6 +13,7 @@ const (
 
 // Commit status states.
 const (
+	Pending = "pending"
 	Success = "success"
 	Failure = "failure"
 )

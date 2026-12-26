@@ -318,14 +318,14 @@ func (r *runner) publish(ctx context.Context, proposal Proposal, set changeset, 
 		}
 	}
 	heading, description := title(set, plan), body(set, plan)
-	if open {
-		if err := r.host.UpdatePullRequest(ctx, pull.Number, heading, description); err != nil {
-			return proposal, err
-		}
-	} else {
+	if !open {
 		var err error
 		pull, err = r.host.CreatePullRequest(ctx, proposal.Branch, r.base, heading, description)
 		if err != nil {
+			return proposal, err
+		}
+	} else if heading != pull.Title || description != pull.Body {
+		if err := r.host.UpdatePullRequest(ctx, pull.Number, heading, description); err != nil {
 			return proposal, err
 		}
 	}

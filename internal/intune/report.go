@@ -1,7 +1,6 @@
 package intune
 
 import (
-	"encoding/base64"
 	"reflect"
 	"slices"
 	"strings"
@@ -60,6 +59,8 @@ func metadataFields(current, desired object, published publication) []plugin.Fie
 		}
 		before, present := current[key]
 		switch key {
+		case "preInstallScript", "postInstallScript", "installCommandLine", "uninstallCommandLine":
+			fields = append(fields, plugin.FieldChange{Field: reportName(key)})
 		case "notes":
 			notes, owned := desired["notes"]
 			if previous := noteText(current, nil); owned && (!present || previous != notes) {
@@ -119,8 +120,6 @@ func reportValue(property string, value any) any {
 		}
 	case "minimumSupportedOperatingSystem":
 		return minimumOSChangeValue(value)
-	case "preInstallScript", "postInstallScript":
-		return scriptText(value)
 	case "includedApps":
 		return items(value, func(app object) any { return object{"id": app["bundleId"], "version": app["bundleVersion"]} })
 	case "childApps":
@@ -165,15 +164,6 @@ func declaredChoice(value any, values map[string]string) any {
 		}
 	}
 	return value
-}
-
-func scriptText(value any) any {
-	if value == nil {
-		return nil
-	}
-	script, _ := value.(object)
-	content, _ := base64.StdEncoding.DecodeString(text(script["scriptContent"]))
-	return string(content)
 }
 
 func minimumOSChangeValue(value any) any {

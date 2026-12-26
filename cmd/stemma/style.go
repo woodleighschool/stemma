@@ -14,8 +14,9 @@ import (
 
 // textStyle colours terminal output; other writers receive plain text.
 type textStyle struct {
-	enabled bool
-	width   int
+	planning bool
+	enabled  bool
+	width    int
 }
 
 func isTerminal(out io.Writer) bool {
@@ -52,10 +53,14 @@ func (s textStyle) paint(text string, attributes ...color.Attribute) string {
 	return style.Sprint(text)
 }
 
-func resultHeading(text string, status engine.Status) changes.Line {
+func (s textStyle) resultHeading(text string, status engine.Status) changes.Line {
 	mark, role := "✓", changes.New
 	switch status {
-	case engine.StatusChanged, engine.StatusUnchanged:
+	case engine.StatusChanged:
+		if s.planning {
+			mark = "→"
+		}
+	case engine.StatusUnchanged:
 	case engine.StatusFailed, engine.StatusBlocked:
 		mark, role = "✗", changes.Failure
 	case engine.StatusSkipped:

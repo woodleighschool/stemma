@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -322,13 +323,13 @@ func (o origin) commitObject(t *testing.T, sha string) *object.Commit {
 type fakeGitHub struct {
 	*httptest.Server
 
-	mu             sync.Mutex
-	origin         origin
-	backend        http.Handler
-	pulls          []*pullRequest
-	statuses       map[string][]map[string]string
-	tokens         atomic.Int32
-	rejectStatuses atomic.Bool
+	mu                sync.Mutex
+	origin            origin
+	backend           http.Handler
+	pulls             []*pullRequest
+	statuses          map[string][]map[string]string
+	tokens            atomic.Int32
+	rejectFinalStatus atomic.Bool
 }
 
 type pullRequest struct {
@@ -443,7 +444,7 @@ func (f *fakeGitHub) api(w http.ResponseWriter, r *http.Request, path string) {
 		pull.Head.SHA = f.origin.tip(pull.Head.Ref)
 		_ = json.NewEncoder(w).Encode(pull)
 	case r.Method == http.MethodPost && strings.HasPrefix(rest, "statuses/"):
-		if f.rejectStatuses.Load() {
+		if f.rejectFinalStatus.Load() && body["state"] != "pending" {
 			http.Error(w, "status unavailable", http.StatusForbidden)
 			return
 		}
@@ -567,6 +568,10 @@ func TestRunProposesAppliesAndRetires(t *testing.T) {
 	payload.Store(buildPackage(t, "1.0"))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data := payload.Load().([]byte)
+		if data == nil {
+			http.NotFound(w, r)
+			return
+		}
 		etag := fmt.Sprintf("\"%x\"", sha256.Sum256(data))
 		w.Header().Set("ETag", etag)
 		if r.Header.Get("If-None-Match") == etag {
@@ -682,6 +687,13 @@ func TestRunProposesAppliesAndRetires(t *testing.T) {
 		t.Fatalf("applied commit was reconciled again: %+v", fourth)
 	}
 
+	// A vendor outage affects proposals alone once the commit is applied.
+	payload.Store([]byte(nil))
+	failed, err := Run(t.Context(), opts)
+	if !errors.Is(err, ErrProposalsFailed) || !failed.Apply.Skipped || !failed.Update.Failed() || failed.Error != "" {
+		t.Fatalf("vendor outage: err=%v report=%+v", err, failed)
+	}
+
 	// A new upstream release becomes a fresh proposal with its version.
 	payload.Store(buildPackage(t, "2.0"))
 	fifth := run("")
@@ -757,21 +769,84 @@ func TestApplyRetriesWhenCommitStatusWasNotRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := Options{ConfigPath: filepath.Join(checkout, "stemma.yaml"), CacheDir: t.TempDir(), StateDir: t.TempDir()}
-	gh.rejectStatuses.Store(true)
+	gh.rejectFinalStatus.Store(true)
 	failed, err := Run(t.Context(), opts)
-	if !errors.Is(err, ErrFailed) || failed.Apply == nil || failed.Apply.Elapsed <= 0 || !strings.Contains(failed.Apply.Error, "commit status") {
+	if !errors.Is(err, ErrFailed) || failed.Apply == nil || failed.Apply.Report == nil || gh.status(failed.Head, applyContext)["state"] != "pending" || !strings.Contains(failed.Apply.Error, "commit status") {
 		t.Fatalf("status failure was not reported: %+v, %v", failed, err)
 	}
 	if m, err := readMarker(opts.StateDir); err != nil || m.Applied != "" {
 		t.Fatalf("status failure moved the completion marker: %+v, %v", m, err)
 	}
-	gh.rejectStatuses.Store(false)
+	gh.rejectFinalStatus.Store(false)
 	retried, err := Run(t.Context(), opts)
 	if err != nil || retried.Apply == nil || retried.Apply.Elapsed <= 0 || retried.Apply.Skipped || retried.Apply.Failed() || gh.status(retried.Head, applyContext)["state"] != "success" {
 		t.Fatalf("status was not repaired by the next run: %+v, %v", retried, err)
 	}
 	if m, err := readMarker(opts.StateDir); err != nil || m.Applied != retried.Head {
 		t.Fatalf("completed apply was not recorded: %+v, %v", m, err)
+	}
+	// The reviewed branch can return to the previous commit after a partial apply.
+	o.commit(t, "new policy", map[string]string{"policy.software.yaml": strings.Replace(policy, "version: '1'", "version: '2'", 1)})
+	gh.rejectFinalStatus.Store(true)
+	updated, err := Run(t.Context(), opts)
+	if !errors.Is(err, ErrFailed) || updated.Apply == nil || updated.Apply.Report == nil || updated.Head == retried.Head {
+		t.Fatalf("expected an unrecorded apply on another commit: %+v, %v", updated, err)
+	}
+	if err := o.bare(t).Storer.SetReference(plumbing.NewHashReference("refs/heads/main", plumbing.NewHash(retried.Head))); err != nil {
+		t.Fatal(err)
+	}
+	gh.rejectFinalStatus.Store(false)
+	rollback, err := Run(t.Context(), opts)
+	if err != nil || rollback.Apply == nil || rollback.Apply.Skipped || rollback.Head != retried.Head {
+		t.Fatalf("rollback was not applied: %+v, %v", rollback, err)
+	}
+}
+
+func TestScheduledRunsShareStateAndRetryInterruptedReapplication(t *testing.T) {
+	t.Setenv("GITHUB_APP_CLIENT_ID", "Iv1.fixture")
+	t.Setenv("GITHUB_APP_INSTALLATION_ID", "7")
+	t.Setenv("GITHUB_APP_PRIVATE_KEY", testKey(t))
+	o := newOrigin(t, map[string]string{"stemma.yaml": project(filepath.Join(t.TempDir(), "munki")), "policy.software.yaml": policy})
+	gh := newFakeGitHub(t, o)
+	checkout := filepath.Join(t.TempDir(), "checkout")
+	if _, err := gogit.PlainCloneContext(t.Context(), checkout, &gogit.CloneOptions{URL: gh.remote(), ClientOptions: []client.Option{gh.auth()}}); err != nil {
+		t.Fatal(err)
+	}
+	opts := Options{ConfigPath: filepath.Join(checkout, "stemma.yaml"), CacheDir: t.TempDir(), StateDir: t.TempDir()}
+	first, err := Run(t.Context(), opts)
+	if err != nil || first.Apply.Skipped {
+		t.Fatalf("initial reconcile = %+v, error = %v", first, err)
+	}
+	skipped, err := Run(t.Context(), opts)
+	if err != nil || !skipped.Apply.Skipped {
+		t.Fatalf("same commit = %+v, error = %v", skipped, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	forced := opts
+	forced.Reapply = true
+	forced.ResourceDone = func(method string, _ engine.ResourceReport) error {
+		if method != "apply" {
+			return nil
+		}
+		if gh.status(first.Head, applyContext)["state"] != "pending" {
+			t.Error("previous success left visible during reapplication")
+		}
+		if _, err := Run(ctx, opts); err == nil || !strings.Contains(err.Error(), "another reconcile") {
+			t.Errorf("overlapping run: %v", err)
+		}
+		cancel()
+		return ctx.Err()
+	}
+	if _, err := Run(ctx, forced); !errors.Is(err, context.Canceled) {
+		t.Fatalf("interrupted reconcile = %v", err)
+	}
+	if gh.status(first.Head, applyContext)["state"] != "failure" {
+		t.Fatal("interrupted reapplication left a stale status")
+	}
+	retried, err := Run(t.Context(), opts)
+	if err != nil || retried.Apply.Skipped || retried.Apply.Failed() || gh.status(first.Head, applyContext)["state"] != "success" {
+		t.Fatalf("interrupted reapplication was not retried: %+v, err = %v", retried, err)
 	}
 }
 
@@ -920,6 +995,7 @@ func TestProposalBodySummarisesWithoutValues(t *testing.T) {
 	text := body(update, plan)
 	for _, want := range []string{
 		"Stemma found an update for `MacSoftware/app`.",
+		"reconciles the entire reviewed catalog",
 		"| Source | App 1.pkg → App 2.pkg |",
 		"| Prepared | `App-2.pkg` (2) |",
 		"| woodstar | 1 → 2; update `package.postinstall_script`, `package.installed_size`, `token`; upload `installer`: `App-2.pkg`; prune package 0.9 |",
@@ -1510,7 +1586,7 @@ spec:
 	payload.Store(buildPackage(t, "3.0"))
 	invalidA.Store(true)
 	report, err = Run(t.Context(), opts)
-	if !errors.Is(err, ErrFailed) || !report.Update.Failed() || len(gh.open()) != 2 {
+	if !errors.Is(err, ErrFailed) || errors.Is(err, ErrProposalsFailed) || !report.Apply.Failed() || !report.Update.Failed() || len(gh.open()) != 2 {
 		t.Fatalf("failed plans hid proposals: %+v, %v", report, err)
 	}
 	for _, proposal := range report.Update.Proposals {

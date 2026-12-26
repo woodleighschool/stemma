@@ -230,9 +230,13 @@ and uses current sources. Both return the subject IDs and static facts used by
 inside the input instead; MCP returns UTF-8 text up to 256 KiB, including control
 characters escaped by JSON. Selecting a package inside an archive returns
 its inventory entry. Inspect the package itself to read its receipts and payload.
-`validate` reads no environment values, lock entries or input content; the
-commands that use them check them. It loads the project's plugins, from the cache
-with `--offline`.
+
+`validate` checks declarations without evaluating environment values or acquiring
+inputs. It loads the project's plugins, from the cache with `--offline`.
+Use `validate --locked` in CI to catch missing or extra input entries in the
+default selection and lock documents for removed resources. The check leaves
+suspended and unselected resources alone. Preparation checks the actual input
+values and content.
 
 ## Plugins and cache
 
@@ -275,27 +279,24 @@ when it discarded one; it also accepts `--json`.
 See [cache and offline runs](sources.md#cache-and-offline-runs) for lifecycle and
 accounting details.
 
-`--jobs` / `STEMMA_JOBS` limits concurrent preparations (default `2`, `1` runs
-serially). Independent resources can prepare together once their producers
+`--jobs` / `STEMMA_JOBS` limits concurrent acquisitions and preparations (default `2`, `1` runs
+serially). Independent resources can download and build together once their producers
 finish. A prepared resource can reach each destination as soon as its required
-publications there finish. Input acquisition and destination calls remain serial.
+publications there finish. Identical requests share acquisition within a run. Destination calls and lock writes are serial.
 Workers release their workspaces after storing outputs, and cancellation waits for
 workers before releasing the cache lease. Artifact, inspection and icon commands
 prepare only the outputs they need, serially.
 
 ## Reports and diagnostics
 
-Outcome commands (`update`, `prepare`, `signature`, `icon`, `plan`, `apply`)
-write a block to stdout for each resource as it finishes, then a summary line:
+Reports go to stdout. Changes and failures appear as resources finish.
+A typical `apply` looks like this.
 
 ```text
 ✓ MacSoftware/example:
   munki: 1.0 → 2.0
     pkginfo.description: Original description → Revised description
-    upload installer: example-2.0.pkg
-      digest: aaaaaaaaaaaa… → bbbbbbbbbbbb…
     prune package 1.0
-✓ MacSoftware/current: unchanged (intune 3.1.1)
 ✗ MacSoftware/another:
   munki: 1.0 unchanged
   intune: failed
@@ -304,49 +305,41 @@ write a block to stdout for each resource as it finishes, then a summary line:
 3 resources: 1 published, 1 unchanged, 1 failed; 1 package pruned.
 ```
 
-Headings use `name: summary`. Children are indented two spaces beneath their
-owner: resources contain named inputs or destinations, which contain changes and
-supporting values. A result without a separate subject belongs to the resource
-heading. Long values move beneath their field label; wrapped lines keep their
-indentation. Terminal output fits the available width; plain output uses 100
-columns. Resources follow each other without blank lines, including unchanged
-resources, which use one line each.
+`→` marks a proposed publication and `✓` a successful result.
+The summary counts every selected resource. A failed destination fails its
+resource. Other destinations still report what they did. The count of resources
+with partial changes is part of the failed or blocked total.
+
+`update`, `plan` and `apply` count unchanged resources in the summary. Naming
+resources explicitly or adding `-v` / `--verbose` lists them individually.
+`reconcile` also summarizes unchanged proposals unless verbose.
 
 - `update` shows a source's version change, or its filename when unversioned.
-  New bytes under the same version read `file changed`. Every input change
-  includes the changed lock fields. Changed plugin pins and removed lock documents
-  follow the resources.
-- `plan` is a dry run of `apply`: both show the same version transitions,
-  field changes with their before and after values, uploads and removals.
-  Initial fields show their values. The summary distinguishes proposed
-  publications from completed ones. Jamf uses package filenames as its native
-  publication identity.
+  New bytes under the same version read `file changed`. Verbose output adds
+  changed lock fields. Changed plugin pins and removed lock documents follow
+  the resources.
+- `plan` and `apply` show the same changes. Their summaries distinguish
+  proposed publications from completed ones. An installer upload at the same
+  version is labelled `(same version)`, or `(same filename)` for Jamf packages.
+  Verbose output adds derived fields on first publication, routine rebuilds
+  on version changes, upload filenames and digests. Pruning, standalone repairs
+  and partial changes always appear.
 - `prepare` shows the installer's version and file, `signature` the signers and
   fragment to declare, and `icon` the asset it created.
 
 Collections show additions and removals with `+` and `-`. Matched receipts,
 installs, included apps and detection rules show their changed fields beneath
-the item. Jamf policy changes use the policy name. Multi-line values such as
-scripts show line diffs. Human and JSON
-reports include field values; pull requests omit them.
+the item. Jamf policy changes use the policy name.
 
-Every selected resource appears, including unchanged and skipped resources.
-A tick marks a successful resource; a cross marks a failed or blocked resource.
-A destination waiting on a failed publication reports the resource it requires.
-An independent failure at any destination fails the resource. Its other
-destination results remain visible. Skipped resources use a dash and state the reason.
-Error explanations appear beneath the failed resource or destination.
-The resource title carries the failure mark; error rows do not repeat it.
-The summary counts every selected resource by outcome.
-
-An installer upload at the same version is labelled `(same version)`, or
-`(same filename)` for Jamf packages. Uploads show the new digest and any distinct previous digest. When Intune cannot confirm
-the active installer, the upload gives that reason.
+Reports omit script bodies, installer environment values and Intune command
+lines. When a destination or its peer derives metadata from `env`, Stemma
+keeps field names and counts and withholds values, plugin progress and error
+details. This applies to verbose and JSON output too. Pull requests always
+omit changed field values.
 
 Colour reinforces the text, which reads the same without it: new values are
 green, earlier values and unchanged resources subdued, changes worth a second
 look yellow, failures red and blocked outcomes yellow.
-Collection members added and removed show `+` and `-`.
 Active resource titles are bold magenta. Completed titles, destination names,
 field labels and progress text use the terminal's normal colour. The result mark
 carries the success or failure colour.

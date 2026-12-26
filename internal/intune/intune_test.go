@@ -1054,7 +1054,7 @@ func TestPKGInstallScripts(t *testing.T) {
 	const secret = "bootstrap-password"
 	post := "#!/bin/sh\nbootstrap --password " + secret + "\n"
 	pre := "#!/bin/sh\ncheck --token preinstall-token\n"
-	scripts := []string{pre, post}
+	originalPost := post
 	metadata := object{
 		"display_name": "App", "description": "Scripted", "publisher": "Example",
 		"included_apps":       []any{object{"id": "org.example.app", "version": "1.0"}},
@@ -1078,18 +1078,23 @@ func TestPKGInstallScripts(t *testing.T) {
 		}
 		return response
 	}
-	scriptChanges := func(response plugin.ReconcileResponse) []string {
+	scriptChanges := func(method string, want ...string) {
+		t.Helper()
+		response := run(method)
 		var changes []string
 		for _, field := range response.Fields {
 			if strings.HasSuffix(field.Field, "_script") {
-				changes = append(changes, field.Field+": "+string(field.Before)+" → "+string(field.After))
+				if len(field.Before)+len(field.After) != 0 {
+					t.Errorf("%s: %s disclosed script contents", method, field.Field)
+				}
+				changes = append(changes, field.Field)
 			}
 		}
-		return changes
+		if !slices.Equal(changes, want) {
+			t.Fatalf("%s script changes: %v, want %v", method, changes, want)
+		}
 	}
-	if changes := scriptChanges(run("plan")); !slices.Equal(changes, []string{"post_install_script:  → " + string(raw(post)), "pre_install_script:  → " + string(raw(pre))}) {
-		t.Fatalf("created scripts: %v", changes)
-	}
+	scriptChanges("plan", "post_install_script", "pre_install_script")
 	run("apply")
 	stored := func(key string) string {
 		fake.mu.Lock()
@@ -1105,14 +1110,10 @@ func TestPKGInstallScripts(t *testing.T) {
 		t.Fatalf("settled plan: %+v", response)
 	}
 	post = "#!/bin/sh\nbootstrap --server example.test --password " + secret + "\n"
-	scripts = append(scripts, post)
+
 	metadata["post_install_script"], metadata["pre_install_script"] = post, nil
-	if changes := scriptChanges(run("plan")); !slices.Equal(changes, []string{"post_install_script: " + string(raw(scripts[1])) + " → " + string(raw(post)), "pre_install_script: " + string(raw(pre)) + " → null"}) {
-		t.Fatalf("planned script changes: %v", changes)
-	}
-	if changes := scriptChanges(run("apply")); !slices.Equal(changes, []string{"post_install_script: " + string(raw(scripts[1])) + " → " + string(raw(post)), "pre_install_script: " + string(raw(pre)) + " → null"}) {
-		t.Fatalf("script changes: %v", changes)
-	}
+	scriptChanges("plan", "post_install_script", "pre_install_script")
+	scriptChanges("apply", "post_install_script", "pre_install_script")
 	fake.mu.Lock()
 	cleared := fake.app["preInstallScript"] == nil
 	fake.mu.Unlock()
@@ -1135,11 +1136,9 @@ func TestPKGInstallScripts(t *testing.T) {
 	metadata["app_id"] = "app-1"
 	fake.mu.Lock()
 	fake.app["notes"] = ""
-	fake.app["postInstallScript"] = object{"scriptContent": base64.StdEncoding.EncodeToString([]byte(scripts[1]))}
+	fake.app["postInstallScript"] = object{"scriptContent": base64.StdEncoding.EncodeToString([]byte(originalPost))}
 	fake.mu.Unlock()
-	if changes := scriptChanges(run("plan")); !slices.Equal(changes, []string{"post_install_script: " + string(raw(scripts[1])) + " → " + string(raw(post))}) {
-		t.Fatalf("adopted script changes: %v", changes)
-	}
+	scriptChanges("plan", "post_install_script")
 	// A disk image app names the way to a PKG; a line-of-business app has none.
 	for format, hint := range map[string]string{"dmg": "_script requires a PKG app; set package", "lob": "_script requires a PKG app"} {
 		req.Artifact.Format, req.Artifact.Filename = "dmg", "app.dmg"

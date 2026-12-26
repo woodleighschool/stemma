@@ -43,7 +43,8 @@ type Client struct {
 	// or an installation token renewed before it expires.
 	token oauth2.TokenSource
 	// app yields App assertions; it is nil for a token.
-	app oauth2.TokenSource
+	app          oauth2.TokenSource
+	installation int64
 
 	mu       sync.Mutex
 	identity *sourcecontrol.Identity
@@ -75,16 +76,21 @@ func New(ctx context.Context, remote string, settings map[string]any) (*Client, 
 	if err != nil {
 		return nil, fmt.Errorf("github: private_key: %w", err)
 	}
+	c.installation = installation
+	c.token = c.installationSource(ctx)
+	return c, nil
+}
+
+func (c *Client) installationSource(ctx context.Context) oauth2.TokenSource {
 	// The auth transport attaches an App assertion to every request, including
 	// redirects. Token minting must stay at the configured endpoint.
 	authHTTP := http.Client{Timeout: time.Minute}
 	authHTTP.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	options := []githubauth.InstallationTokenSourceOpt{githubauth.WithContext(ctx), githubauth.WithHTTPClient(&authHTTP)}
-	if server != "" {
-		options = append(options, githubauth.WithEnterpriseURL(server))
+	if c.server != "" {
+		options = append(options, githubauth.WithEnterpriseURL(c.server))
 	}
-	c.token = githubauth.NewInstallationTokenSource(installation, c.app, options...)
-	return c, nil
+	return githubauth.NewInstallationTokenSource(c.installation, c.app, options...)
 }
 
 // PublicReleaseTokenSource shares the renewing App credential with github.com
@@ -270,12 +276,28 @@ func (c *Client) edit(ctx context.Context, number int, pull *github.PullRequest)
 // characters GitHub stores.
 func (c *Client) SetCommitStatus(ctx context.Context, sha string, status sourcecontrol.Status) error {
 	api, err := c.rest(c.token)
+	// The shared installation source uses the run context for renewal.
+	// A final status can outlive that context within its own deadline.
+	if c.app != nil && ctx.Err() == nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+		api, err = c.rest(c.installationSource(ctx))
+	}
 	if err != nil {
 		return err
 	}
 	description := status.Description
 	if runes := []rune(description); len(runes) > 140 {
 		description = string(runes[:139]) + "…"
+	}
+	// GitHub accepts at most 1000 statuses per commit and context. Avoid
+	// spending that budget on identical failures from a scheduled retry.
+	if status.State == sourcecontrol.Failure {
+		current, err := c.status(ctx, api, sha, status.Name)
+		if err != nil {
+			return err
+		}
+		if current.GetState() == status.State && current.GetDescription() == description {
+			return nil
+		}
 	}
 	if _, _, err := api.Repositories.CreateStatus(ctx, c.owner, c.repository, sha, github.RepoStatus{State: &status.State, Context: &status.Name, Description: &description}); err != nil {
 		return fmt.Errorf("github: commit status: %w", err)
@@ -288,19 +310,24 @@ func (c *Client) CommitStatus(ctx context.Context, sha, name string) (string, er
 	if err != nil {
 		return "", err
 	}
+	status, err := c.status(ctx, api, sha, name)
+	return status.GetState(), err
+}
+
+func (c *Client) status(ctx context.Context, api *github.Client, sha, name string) (*github.RepoStatus, error) {
 	options := &github.ListOptions{PerPage: 100}
 	for {
 		combined, response, err := api.Repositories.GetCombinedStatus(ctx, c.owner, c.repository, sha, options)
 		if err != nil {
-			return "", fmt.Errorf("github: commit status: %w", err)
+			return nil, fmt.Errorf("github: commit status: %w", err)
 		}
 		for _, status := range combined.Statuses {
 			if status.GetContext() == name {
-				return status.GetState(), nil
+				return status, nil
 			}
 		}
 		if response.NextPage == 0 {
-			return "", nil
+			return nil, nil
 		}
 		options.Page = response.NextPage
 	}

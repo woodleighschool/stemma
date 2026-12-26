@@ -89,7 +89,10 @@ func TestOutcomeCommandsPrintTextUnlessAskedForJSON(t *testing.T) {
 		}
 		return out.String()
 	}
-	if got := run("version"); got != "stemma: dev (commit unknown, built unknown)\n" {
+	if got := run("--version"); got != "stemma dev\n" {
+		t.Fatalf("--version: %q", got)
+	}
+	if got := run("version"); got != "stemma dev (commit unknown, built unknown)\n" {
 		t.Fatalf("version: %q", got)
 	}
 	var build map[string]string
@@ -240,7 +243,7 @@ func TestFailedPublicationKeepsItsRowBesideTheOthers(t *testing.T) {
 	got := render(t, "apply", engine.Selection{}, report, report.Resources)
 	want := "✗ MacSoftware/example:\n  first: 2\n    description: old → new\n" +
 		"  second: failed\n    upload failed\n    description: old → new\n" +
-		"\n1 resource: 1 failed.\n"
+		"\n1 resource: 1 failed; partial changes on 1 resource.\n"
 	if got != want {
 		t.Fatalf("apply report:\n%q\nwant:\n%q", got, want)
 	}
@@ -354,7 +357,7 @@ func TestSignatureRowsKeepInputsApartFromPublishedSignatures(t *testing.T) {
 			t.Fatal(err)
 		}
 		resource := engine.ResourceReport{Kind: "MacSoftware", Name: "example", Status: engine.StatusChanged, Artifacts: map[string]engine.Prepared{"installer": {Evidence: map[string]json.RawMessage{"signing": json.RawMessage(`{"observed":` + string(evidence) + `}`)}}}}
-		got := renderRows(textStyle{}, resourceName(resource), resource.Status, resourceRows("signature", resource, false))
+		got := renderRows(textStyle{}, resourceName(resource), resource.Status, (&commandOutput{}).resourceRows("signature", resource))
 		for _, want := range test.want {
 			if !strings.Contains(got, want) {
 				t.Fatalf("report lost %q: %s", want, got)

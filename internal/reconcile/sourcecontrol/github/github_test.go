@@ -1,6 +1,7 @@
 package github
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/woodleighschool/stemma/internal/reconcile/sourcecontrol"
 )
 
 func TestNewBindsOriginsAndValidatesConfig(t *testing.T) {
@@ -154,5 +156,40 @@ func TestAppCredentialsStayOnTheirOrigin(t *testing.T) {
 	}
 	if err == nil {
 		t.Fatal("accepted a token from another origin")
+	}
+}
+
+func TestFinalStatusCanRenewAfterRunCancellation(t *testing.T) {
+	var posted atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v3/app/installations/7/access_tokens":
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"token": "renewed", "expires_at": time.Now().Add(time.Hour)})
+		case "/api/v3/repos/example/catalog/commits/head/status":
+			_, _ = w.Write([]byte(`{"statuses":[]}`))
+		case "/api/v3/repos/example/catalog/statuses/head":
+			if r.Header.Get("Authorization") != "Bearer renewed" {
+				t.Error("missing renewed installation token")
+			}
+			posted.Add(1)
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	ctx, cancel := context.WithCancel(t.Context())
+	c, err := New(ctx, server.URL+"/example/catalog.git", map[string]any{"client_id": "Iv1.fixture", "installation_id": 7, "private_key": fixtureKey(t)})
+	cancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	statusCtx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+	err = c.SetCommitStatus(statusCtx, "head", sourcecontrol.Status{State: sourcecontrol.Failure, Name: "apply", Description: "interrupted"})
+	if err != nil || posted.Load() != 1 {
+		t.Fatalf("posted %d statuses, error %v", posted.Load(), err)
 	}
 }
