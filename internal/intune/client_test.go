@@ -170,6 +170,17 @@ func TestSDKGraphRequestFailure(t *testing.T) {
 	}
 }
 
+func TestAppDiscoveryIdentifiesDeniedOperation(t *testing.T) {
+	c, _ := sdkFixture(t, func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "sensitive details", http.StatusForbidden)
+	})
+	tenant := &tenantApps{client: c}
+	_, err := c.observe(t.Context(), tenant, "", "example")
+	if err == nil || err.Error() != "list apps: intune permission denied (HTTP 403)" {
+		t.Fatalf("app discovery: %v", err)
+	}
+}
+
 func TestSDKPagingAndResponseBound(t *testing.T) {
 	for _, scenario := range []string{"pages", "escaped page", "large response"} {
 		t.Run(scenario, func(t *testing.T) {

@@ -52,7 +52,7 @@ func (t *tenantApps) find(ctx context.Context, identity string) (string, error) 
 	if !t.listed {
 		apps, err := t.client.list(ctx, t.client.apps())
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("list apps: %w", err)
 		}
 		t.apps, t.listed = apps, true
 	}
