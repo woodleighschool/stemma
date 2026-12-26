@@ -162,8 +162,7 @@ func (w *writer) entry(parent fs.ReadLinkFS, name, stored string, info fs.FileIn
 		if target == "" || strings.ContainsRune(target, 0) || path.IsAbs(target) || resolved != w.selection && !strings.HasPrefix(resolved, w.selection+"/") {
 			return nil, fmt.Errorf("escaping symlink %s", name)
 		}
-		// Hosts disagree on a symlink's own permission bits; macOS writes these.
-		entry.Mode, entry.Data = fs.ModeSymlink|0o755, []byte(target)
+		entry.Mode, entry.Data = fs.ModeSymlink|archive.SymlinkMode, []byte(target)
 	case info.IsDir():
 		entry.Mode = fs.ModeDir | info.Mode().Perm()
 		children, err := w.children(parent, name)

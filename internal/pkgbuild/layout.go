@@ -143,9 +143,9 @@ func checkSignatureAttributes(ctx context.Context, node contents.Node, file fs.F
 	return nil
 }
 
-// Copy stages a file or tree at destination, keeping its permissions and the
-// relative symlinks that stay inside it. attrs owns the subtree and its mode
-// applies to the root.
+// Copy stages a file or tree at destination, keeping file and directory modes
+// and confined relative symlinks. attrs owns the subtree and its mode applies
+// to the root.
 func (stage *Layout) Copy(ctx context.Context, node contents.Node, destination string, attrs EntryMetadata) error {
 	info, err := node.Stat()
 	if err != nil {
@@ -182,7 +182,7 @@ func (stage *Layout) copyNode(ctx context.Context, node contents.Node, destinati
 			return errors.New("escaping content symlink")
 		}
 		if attrs.Mode == nil {
-			mode := uint32(info.Mode().Perm())
+			mode := uint32(archive.SymlinkMode)
 			attrs.Mode = &mode
 		}
 		return stage.Symlink(destination, link, attrs)

@@ -139,14 +139,10 @@ func TestContentPathsRejectTraversalAndScalarMembers(t *testing.T) {
 	}
 }
 
-func TestCompositionPreservesConfinedSymlinks(t *testing.T) {
+func TestCompositionNormalizesConfinedSymlinks(t *testing.T) {
 	spec, inputs := fixture(t)
 	if err := os.Symlink("Example.otf", filepath.Join(inputs["fonts"].Path, "current")); err != nil {
 		t.Skip(err)
-	}
-	info, err := os.Lstat(filepath.Join(inputs["fonts"].Path, "current"))
-	if err != nil {
-		t.Fatal(err)
 	}
 	spec.Scripts["fonts"] = Script{Input: "fonts"}
 	result, err := buildPackage(t.Context(), spec, inputs, t.TempDir())
@@ -159,8 +155,8 @@ func TestCompositionPreservesConfinedSymlinks(t *testing.T) {
 		if area == "Payload" {
 			name = "Library/Fonts/current"
 		}
-		if files[name] != "Example.otf" || modes[name] != cpio.ModeSymlink|uint32(info.Mode().Perm()) {
-			t.Fatalf("lost symlink: %s %v", files[name], modes[name])
+		if files[name] != "Example.otf" || modes[name] != cpio.ModeSymlink|0o755 {
+			t.Fatalf("%s symlink: target %q, mode %#o", area, files[name], modes[name])
 		}
 	}
 	spec.Payload = map[string]Entry{"/Library/Example": {Input: "fonts", Path: "current/child"}}

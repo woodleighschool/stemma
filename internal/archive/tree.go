@@ -15,6 +15,9 @@ import (
 	"github.com/woodleighschool/stemma/internal/treefs"
 )
 
+// SymlinkMode keeps copied links independent of the host filesystem and umask.
+const SymlinkMode = 0o755
+
 // Pack writes a canonical TAR tree, retaining bytes, file and directory modes,
 // and confined symlink targets. Symlink permissions are normalized to 0755.
 func Pack(ctx context.Context, root string, output io.Writer) error {
@@ -100,9 +103,7 @@ func PackSelected(ctx context.Context, root *os.Root, names []string, output io.
 		}
 		h.Name = name
 		if h.Typeflag == tar.TypeSymlink {
-			// Hosts assign different symlink modes, including umask-dependent
-			// ones. They must not change a tree's identity when it is leased.
-			h.Mode = 0o755
+			h.Mode = SymlinkMode
 		}
 		h.ModTime = time.Unix(0, 0)
 		h.AccessTime = time.Time{}

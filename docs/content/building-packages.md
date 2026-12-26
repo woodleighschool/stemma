@@ -75,9 +75,10 @@ payload:
 Declare `branding` under `inputs` using a [shared resolver](sources.md). Multiple
 named inputs can come from repository assets or network downloads.
 
-`mode` applies to the mapped root. Existing modes within a tree are preserved.
-Ownership defaults to root:wheel; numeric `uid` and `gid` apply to the mapped
-subtree without changing ownership on the runner. Quote octal modes in YAML.
+`mode` applies to the mapped root. Files and directories within a tree retain
+their modes. Copied symlinks use `0755` regardless of the runner's umask.
+Ownership defaults to root:wheel. Numeric `uid` and `gid` apply to the mapped
+subtree. Quote octal modes in YAML.
 
 Use `symlink: ../libexec/example/run` at `/usr/local/bin/example` to expose a
 command from a private payload directory. Links stay relative and confined to the
