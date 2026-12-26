@@ -122,8 +122,9 @@ func (g *progressGroup) running() *progressLine {
 
 // progressState holds the operations beneath each unfinished resource.
 type progressState struct {
-	style  textStyle
-	groups []*progressGroup
+	style           textStyle
+	groups          []*progressGroup
+	finished, total int
 }
 
 func (p *progressState) update(a activity) {
@@ -172,6 +173,7 @@ func (p *progressState) update(a activity) {
 }
 
 func (p *progressState) complete(scope string) {
+	p.finished++
 	p.groups = slices.DeleteFunc(p.groups, func(g *progressGroup) bool { return g.scope == scope })
 }
 
@@ -180,6 +182,16 @@ func (p *progressState) resourceRunning() bool {
 }
 
 func (p *progressState) view(now time.Time, width, height int) string {
+	if p.total > 1 && p.finished < p.total && height >= 4 && p.resourceRunning() {
+		count := fmt.Sprintf("%d/%d resources processed", p.finished, p.total)
+		if len(count) < width {
+			return p.operations(now, width, height-1) + "\n" + p.style.paint(count, color.Faint)
+		}
+	}
+	return p.operations(now, width, height)
+}
+
+func (p *progressState) operations(now time.Time, width, height int) string {
 	frame := []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}[(now.UnixMilli()/100)%10]
 	type line struct {
 		text      string

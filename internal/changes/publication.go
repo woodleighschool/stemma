@@ -1,6 +1,7 @@
 package changes
 
 import (
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,7 +24,7 @@ func PublicationRow(p engine.Publication, verbose bool) Row {
 		}
 	}
 	compact := !verbose && p.Error == "" && p.VersionChanged()
-	row.Details = append(row.Details, publicationFields(p, compact && p.Previous == "")...)
+	row.Details = append(row.Details, publicationFields(p, compact)...)
 	for _, u := range p.Uploads {
 		if compact && u.Name == plugin.UploadInstaller && u.Reason == "" {
 			continue
@@ -60,7 +61,7 @@ func PublicationRow(p engine.Publication, verbose bool) Row {
 	return row
 }
 
-func publicationFields(p engine.Publication, omitDerived bool) []Line {
+func publicationFields(p engine.Publication, compact bool) []Line {
 	if len(p.Fields) == 0 {
 		return nil
 	}
@@ -72,8 +73,10 @@ func publicationFields(p engine.Publication, omitDerived bool) []Line {
 	var previous fieldMember
 	var heading int
 	for _, field := range fields {
-		if origin := p.Origins[field.Field]; omitDerived && origin != "" && origin != "explicit" && origin != "expression" {
-			continue
+		if origin := p.Origins[field.Field]; compact && origin != "" && origin != "explicit" && origin != "expression" {
+			if p.Previous == "" || field.Field == "pkginfo.installs" && repeatsAppVersion(field, p.Previous, p.Version) {
+				continue
+			}
 		}
 		// A filename used as publication identity is already in the headline.
 		if p.Error == "" && p.Version != "" && field.Field == "filename" && decode(field.After) == p.Version {
@@ -104,6 +107,24 @@ func publicationFields(p engine.Publication, omitDerived bool) []Line {
 		}
 	}
 	return lines
+}
+
+// A derived Munki detection rule can repeat the headline in both bundle
+// versions. A different build number, path or any other change still matters.
+func repeatsAppVersion(field plugin.FieldChange, previous, version string) bool {
+	before, _ := decode(field.Before).([]any)
+	after, _ := decode(field.After).([]any)
+	if len(before) != 1 || len(after) != 1 {
+		return false
+	}
+	old, _ := before[0].(map[string]any)
+	current, _ := after[0].(map[string]any)
+	for _, key := range []string{"CFBundleShortVersionString", "CFBundleVersion"} {
+		if old[key] == previous && current[key] == version {
+			old[key] = version
+		}
+	}
+	return old != nil && reflect.DeepEqual(old, current)
 }
 
 type fieldMember struct {

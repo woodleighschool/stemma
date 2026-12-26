@@ -58,7 +58,7 @@ func TestHumanSelectionDoesNotDependOnTerminal(t *testing.T) {
 func TestRegionFitsNarrowAndShortTerminals(t *testing.T) {
 	for _, width := range []int{10, 30, 48, 80, 120} {
 		for _, height := range []int{1, 3, 5, 28} {
-			p := &progressState{}
+			p := &progressState{total: 103}
 			p.update(activity{label: "Applying reviewed branch", detail: "0e8c221a680f", stage: true})
 			for i := range 8 {
 				p.update(activity{scope: "MacSoftware/example", label: "Inspecting a long installer name", item: fmt.Sprintf("component-%d.pkg", i), stage: true})
@@ -76,6 +76,25 @@ func TestRegionFitsNarrowAndShortTerminals(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestProgressCountsResourcesIncludingSilentResults(t *testing.T) {
+	m := &progressModel{interactive: true, width: 80, height: 12}
+	m.Update(progressTotal(3))
+	m.Update(progressComplete("MacSoftware/unchanged"))
+	m.Update(activity{scope: "MacSoftware/editor", label: "Downloading input", stage: true})
+	m.Update(activity{scope: "MacSoftware/editor", label: "Other input", stage: true})
+	if got := shown(&m.state, time.Now()); !strings.Contains(got, "1/3 resources processed") {
+		t.Fatalf("missing catalog progress: %q", got)
+	}
+	m.Update(progressComplete("MacSoftware/editor"))
+	if got := shown(&m.state, time.Now()); got != "" {
+		t.Fatalf("idle counter left behind: %q", got)
+	}
+	m.Update(activity{scope: "MacSoftware/last", label: "Downloading input", stage: true})
+	if got := shown(&m.state, time.Now()); !strings.Contains(got, "2/3 resources processed") {
+		t.Fatalf("counted stages instead of resources: %q", got)
 	}
 }
 

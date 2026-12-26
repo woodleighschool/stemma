@@ -44,6 +44,8 @@ func newTerminalProgress(ctx context.Context, out io.Writer, interactive bool, i
 
 func (p *terminalProgress) update(a activity) { p.program.Send(a) }
 
+func (p *terminalProgress) setTotal(total int) { p.program.Send(progressTotal(total)) }
+
 func (p *terminalProgress) complete(scope string) { p.program.Send(progressComplete(scope)) }
 
 // Only the terminal hosting the live view can receive prints through it.
@@ -82,6 +84,7 @@ func (p *terminalProgress) stop() error {
 }
 
 type progressTick time.Time
+type progressTotal int
 type progressComplete string
 type progressStop struct{}
 type progressOutput struct {
@@ -113,6 +116,8 @@ func (m *progressModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case activity:
 		m.state.update(msg)
+	case progressTotal:
+		m.state.total = int(msg)
 	case progressComplete:
 		m.state.complete(string(msg))
 	case progressOutput:

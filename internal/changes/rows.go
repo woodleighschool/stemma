@@ -2,6 +2,7 @@ package changes
 
 import (
 	"cmp"
+	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -112,16 +113,16 @@ func InputRows(inputs []lock.InputChange, named, verbose bool) []Row {
 
 func inputRow(change lock.InputChange, verbose bool) Row {
 	var row Row
+	a, b := change.Before, change.After
 	switch change.Kind {
 	case lock.Added:
-		row.Summary = Line{{New, "new " + Text(identity(*change.After))}}
+		row.Summary = Line{{New, "new " + Text(identity(b, verbose))}}
 	case lock.Removed:
 		return Row{Summary: Line{{Removed, "removed"}}}
 	case lock.Updated:
-		a, b := change.Before, change.After
 		switch {
 		case b.Version != "" && b.Version != a.Version:
-			row.Summary = replaced(identity(*a), b.Version)
+			row.Summary = releaseChange(a, b, verbose)
 		case b.Version == "" && a.Content.Filename != b.Content.Filename:
 			row.Summary = replaced(a.Content.Filename, b.Content.Filename)
 		default:
@@ -130,12 +131,16 @@ func inputRow(change lock.InputChange, verbose bool) Row {
 			if b.Version != "" {
 				role = Notable
 			}
-			row.Summary = Line{{Old, Text(identity(*b))}, {Plain, " "}, {role, "file changed"}}
+			label := "file changed"
+			if b.Content.Tree {
+				label = "directory changed"
+			}
+			row.Summary = Line{{Old, Text(identity(b, verbose))}, {Plain, " "}, {role, label}}
 		}
 	case lock.Refreshed:
-		row.Summary = Line{{Old, Text(identity(*change.After))}}
-		if change.Before.Version != change.After.Version {
-			row.Summary = replaced(identity(*change.Before), identity(*change.After))
+		row.Summary = Line{{Old, Text(identity(b, verbose))}}
+		if a.Version != b.Version {
+			row.Summary = releaseChange(a, b, verbose)
 		}
 	}
 	// A refresh without new bytes needs the field change to explain it.
@@ -155,13 +160,28 @@ func inputRow(change lock.InputChange, verbose bool) Row {
 	return row
 }
 
-// identity names an entry's content: its version, or its filename when the
-// source states none.
-func identity(entry source.Entry) string {
-	if entry.Version != "" {
-		return entry.Version
+func releaseChange(a, b *source.Entry, verbose bool) Line {
+	before, after := identity(a, verbose), identity(b, verbose)
+	if before == after {
+		return replaced(identity(a, true), identity(b, true))
 	}
-	return entry.Content.Filename
+	return replaced(before, after)
+}
+
+func identity(entry *source.Entry, verbose bool) string {
+	if entry.Version == "" {
+		return entry.Content.Filename
+	}
+	// Some casks append a commit ID to the release. Keep ordinary build numbers.
+	if !verbose && entry.Resolver == "homebrew" {
+		version, revision, _ := strings.Cut(entry.Version, ",")
+		if version != "" && (len(revision) == 40 || len(revision) == 64) {
+			if _, err := hex.DecodeString(revision); err == nil {
+				return version
+			}
+		}
+	}
+	return entry.Version
 }
 
 // fieldLines are the differences between two entries' fields, one per changed

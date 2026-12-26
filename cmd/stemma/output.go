@@ -239,19 +239,26 @@ func (h *activityHandler) Handle(_ context.Context, record slog.Record) error {
 	if !o.activityEnabled && !o.interactive || !a.stage && !a.progress && !a.status {
 		return nil
 	}
+	if o.progress == nil && !a.stage {
+		return nil
+	}
+	o.terminal().update(a)
+	return nil
+}
+
+func (o *commandOutput) terminal() *terminalProgress {
 	if o.progress == nil {
-		if !a.stage {
-			return nil
-		}
 		o.progress = newTerminalProgress(o.ctx, o.errOut, o.interactive, o.interrupt)
 	}
-	o.progress.update(a)
-	return nil
+	return o.progress
 }
 
 func (o *commandOutput) started(selection engine.Selection) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if o.interactive && !o.reconciling && selection.Total > 1 {
+		o.terminal().setTotal(selection.Total)
+	}
 	if o.namedInputs == nil {
 		o.namedInputs = map[string]bool{}
 	}

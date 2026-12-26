@@ -83,6 +83,37 @@ func TestInputRowsLeadWithTheChange(t *testing.T) {
 	}
 }
 
+func TestInputRowsShowTheReleaseWithoutHidingRevisionChanges(t *testing.T) {
+	a := entry("1.2,"+strings.Repeat("a", 40), "App.dmg", "1", "https://example.org/app")
+	b := entry("1.3,"+strings.Repeat("b", 40), "App.dmg", "2", "https://example.org/app")
+	inputs := []lock.InputChange{{Kind: lock.Updated, Before: a, After: b}}
+	headline := func(verbose bool) string { return InputRows(inputs, false, verbose)[0].Summary.String() }
+	if got := headline(false); got != "1.2 → 1.3" {
+		t.Errorf("release change: %s", got)
+	}
+	if got := headline(true); got != a.Version+" → "+b.Version {
+		t.Errorf("verbose change lost a revision: %s", got)
+	}
+	b.Version = "1.2," + strings.Repeat("b", 40)
+	if got := headline(false); got != a.Version+" → "+b.Version {
+		t.Errorf("revision change looks like a no-op: %s", got)
+	}
+	a.Version, b.Version = "1.2,12345", "1.3,12346"
+	if got := headline(false); got != "1.2,12345 → 1.3,12346" {
+		t.Errorf("build numbers: %s", got)
+	}
+}
+
+func TestInputRowsIdentifyChangedTrees(t *testing.T) {
+	before := &source.Entry{Content: source.Content{Filename: "Scripts", Tree: true, SHA256: strings.Repeat("1", 64)}}
+	after := *before
+	after.Content.SHA256 = strings.Repeat("2", 64)
+	change := lock.InputChange{Kind: lock.Updated, Input: "scripts", Before: before, After: &after}
+	if got := plain(InputRows([]lock.InputChange{change}, true, false)); got != "scripts: Scripts directory changed\n" {
+		t.Error(got)
+	}
+}
+
 func installer(before, after string) []plugin.Upload {
 	return []plugin.Upload{{Name: plugin.UploadInstaller, Filename: "app.pkg", Before: before, After: after}}
 }
@@ -172,6 +203,40 @@ func TestSummaryCountsResourcesInOneGrammar(t *testing.T) {
 	} {
 		if got := Summary(test.method, test.summary).String(); got != test.want {
 			t.Errorf("%s: got %q want %q", test.method, got, test.want)
+		}
+	}
+}
+
+func TestPublicationFoldsOnlyMatchingDerivedAppVersions(t *testing.T) {
+	const name = "pkginfo.installs"
+	field := plugin.FieldChange{Field: name,
+		Before: json.RawMessage(`[{"path":"/App.app","CFBundleShortVersionString":"1","CFBundleVersion":"1"}]`),
+		After:  json.RawMessage(`[{"path":"/App.app","CFBundleShortVersionString":"2","CFBundleVersion":"2"}]`),
+	}
+	p := engine.Publication{
+		Destination: "woodstar", Previous: "1", Version: "2", Removed: []string{"1"},
+		Origins: map[string]string{name: "app.installed_path"}, Fields: []plugin.FieldChange{field},
+	}
+	text := func(verbose bool) string { return plain([]Row{PublicationRow(p, verbose)}) }
+	if got := text(false); got != "woodstar: 1 → 2\n  prune package 1\n" {
+		t.Errorf("repeated the headline or lost the prune:\n%s", got)
+	}
+	if got := text(true); !strings.Contains(got, "CFBundleVersion: 1 → 2") {
+		t.Errorf("verbose lost the detection change:\n%s", got)
+	}
+	p.Origins[name] = "explicit"
+	if got := text(false); !strings.Contains(got, name) {
+		t.Errorf("explicit detection hidden:\n%s", got)
+	}
+	p.Origins[name] = "app.installed_path"
+	for _, after := range []string{
+		`[{"path":"/App.app","CFBundleShortVersionString":"2","CFBundleVersion":"42"}]`,
+		`[{"path":"/Moved.app","CFBundleShortVersionString":"2","CFBundleVersion":"2"}]`,
+		`[{"path":"/App.app","CFBundleShortVersionString":"2"}]`,
+	} {
+		p.Fields[0].After = json.RawMessage(after)
+		if got := text(false); !strings.Contains(got, name) {
+			t.Errorf("independent detection change hidden for %s:\n%s", after, got)
 		}
 	}
 }

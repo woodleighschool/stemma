@@ -64,10 +64,10 @@ type Options struct {
 	ResourceDone func(ResourceReport) error
 }
 
-// Selection identifies resources with multiple inputs, as Kind/name, so a
-// report names the changed input even when only one of them changed.
+// Selection describes the whole run, including dependencies.
 type Selection struct {
-	NamedInputs []string
+	Total       int
+	NamedInputs []string // Kind/name of resources whose update must name the input.
 }
 
 // Run resolves locked resources in dependency order and reconciles destinations independently.
@@ -342,7 +342,7 @@ func (e *execution) commit(ctx context.Context) error {
 }
 
 func (e *execution) selection() Selection {
-	var selection Selection
+	selection := Selection{Total: len(e.selected)}
 	for _, key := range e.selected {
 		plan := e.plans[key]
 		if e.opts.Method == "update" && len(plan.Inputs) > 1 {

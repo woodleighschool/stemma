@@ -315,15 +315,17 @@ resources explicitly or adding `-v` / `--verbose` lists them individually.
 `reconcile` also summarizes unchanged proposals unless verbose.
 
 - `update` shows a source's version change, or its filename when unversioned.
-  New bytes under the same version read `file changed`. Verbose output adds
-  changed lock fields. Changed plugin pins and removed lock documents follow
-  the resources.
+  New bytes under the same version read `file changed`. Homebrew commit IDs
+  appear when they distinguish releases or you use `--verbose`. Verbose output
+  adds changed lock fields. Changed plugin pins and removed lock documents
+  follow the resources.
 - `plan` and `apply` show the same changes. Their summaries distinguish
   proposed publications from completed ones. An installer upload at the same
   version is labelled `(same version)`, or `(same filename)` for Jamf packages.
-  Verbose output adds derived fields on first publication, routine rebuilds
-  on version changes, upload filenames and digests. Pruning, standalone repairs
-  and partial changes always appear.
+  Verbose output adds derived fields on first publication, Munki detection
+  versions that repeat the headline, routine rebuilds on version changes,
+  upload filenames and digests. Pruning, standalone repairs and partial
+  changes always appear.
 - `prepare` shows the installer's version and file, `signature` the signers and
   fragment to declare, and `icon` the asset it created.
 
@@ -372,7 +374,8 @@ inspection nests subjects beneath the artifact or package that contains them.
 When stderr is a suitable terminal, only resources with running operations
 appear in progress. The live display owns terminal output, including completed
 results entering scrollback. Redirected reports still go to stdout. Prepared
-resources waiting for publication stay offscreen.
+resources waiting for publication stay offscreen. On longer runs a live count
+includes completed resources even when their unchanged results are hidden.
 Operations sit beneath their resource or named input or destination. Nested work
 shows its current operation instead of repeating its parent loader; the primary
 source needs no input label. Operations over a collection nest their items beneath
