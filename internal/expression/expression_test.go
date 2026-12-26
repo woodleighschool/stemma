@@ -201,9 +201,11 @@ func TestReferencesTrackOnlyEnvironmentDependencies(t *testing.T) {
 		t.Fatalf("roots: %#v, %v", used, err)
 	}
 	for _, source := range []string{"{{ env }}", "{{ env[facts.name] }}"} {
-		got, err := Environment(source)
-		if err != nil || got["STEMMA_EXPRESSION_UNUSED"] != "irrelevant" {
-			t.Fatalf("dynamic environment access was not captured: %v", err)
+		if got, err := Environment(source); err == nil || len(got) > 0 {
+			t.Fatal("dynamic environment access handed the plugin ambient variables")
+		}
+		if err := Check(source, "env", "facts"); err == nil {
+			t.Errorf("validated unbounded environment access %q", source)
 		}
 	}
 	if !Has(value) || Has(`\{{ env.NAME }}`) || !Has("{{ broken") {
@@ -259,5 +261,15 @@ func TestConcurrentEvaluations(t *testing.T) {
 				t.Fatalf("got %#v, %v", got, err)
 			}
 		})
+	}
+}
+
+func TestMissingEnvironmentNamesOnlyTheSelectedKey(t *testing.T) {
+	const token = "synthetic-secret-value"
+	for _, source := range []string{`{{ env.UNSET }}`, `{{ env["UNSET"] }}`, `{{ env.SECRET + env.UNSET }}`} {
+		_, err := Eval(source, map[string]any{"env": map[string]string{"SECRET": token}})
+		if err == nil || !strings.Contains(err.Error(), "UNSET") || strings.Contains(err.Error(), token) {
+			t.Errorf("missing variable in %q: %v", source, err)
+		}
 	}
 }

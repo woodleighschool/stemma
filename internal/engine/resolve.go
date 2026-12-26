@@ -1,17 +1,16 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
 	"os"
 	"slices"
-	"strings"
 
 	"github.com/woodleighschool/stemma/internal/lock"
 	"github.com/woodleighschool/stemma/internal/plugins"
 	"github.com/woodleighschool/stemma/internal/source"
-	"github.com/woodleighschool/stemma/plugin"
 )
 
 // Candidate is one whole-catalog resolution held in memory. Callers decide
@@ -71,13 +70,17 @@ func (c Candidate) Dependents(key string) []string {
 // load from the lock: their code runs before anything is observed.
 func Resolve(ctx context.Context, opts Options) (candidate Candidate, runErr error) {
 	// Observing inputs is an update that publishes nothing and commits nothing.
+	if opts.Jobs < 0 {
+		return candidate, errors.New("jobs must not be negative")
+	}
+	opts.Jobs = cmp.Or(opts.Jobs, 2)
 	opts.Method, opts.Lock = "update", lock.Options{Refresh: true}
 	s, err := open(ctx, opts, false)
 	if err != nil {
 		return candidate, err
 	}
 	defer s.close(ctx)
-	e := &execution{opts: opts, session: s}
+	e := &execution{opts: opts, session: s, prepared: map[string]preparedResource{}}
 	if err := e.begin(ctx); err != nil {
 		return candidate, err
 	}
@@ -87,44 +90,29 @@ func Resolve(ctx context.Context, opts Options) (candidate Candidate, runErr err
 	}
 	candidate.Plugins = s.ops.plugins
 	candidate.Resources = map[string]CandidateResource{}
-	for _, key := range e.selected {
-		if err := ctx.Err(); err != nil {
-			return candidate, err
-		}
-		plan := e.plans[key]
-		resource := CandidateResource{Name: plan.Resource.Metadata.Name, Kind: plan.Resource.Kind, Producers: producers(plan)}
-		for _, producer := range resource.Producers {
-			if candidate.Resources[producer].Error != "" {
-				resource.BlockedBy = append(resource.BlockedBy, producer)
-			}
-		}
-		report := ResourceReport{Name: resource.Name, Kind: resource.Kind, Key: key, BlockedBy: resource.BlockedBy}
-		if len(resource.BlockedBy) > 0 {
-			resource.Error = "blocked by " + strings.Join(resource.BlockedBy, ", ")
+	err = e.schedule(ctx, func(_ context.Context, p *preparationTask) error {
+		item := p.item
+		if p.failure != nil {
+			item.Error = p.failure.Error()
 		} else {
-			ctx := resourceContext(ctx, plan.Resource)
-			entries, err := e.locked.Acquire(ctx, key)
-			if ctx.Err() != nil {
-				return candidate, ctx.Err()
-			}
-			if err != nil {
-				plugin.Logger(ctx).DebugContext(ctx, "Resolution failed", "error", err)
-				resource.Error = err.Error()
-			} else {
-				if len(entries) > 0 {
-					resource.Inputs = entries
-				}
-				report.Inputs = e.locked.Changes(key)
-			}
+			item.Inputs = e.locked.Changes(item.Key)
 		}
-		candidate.Resources[key] = resource
-		report.Error = resource.Error
-		report.status("update")
+		resource := CandidateResource{
+			Name: item.Name, Kind: item.Kind, Producers: producers(e.plans[item.Key]),
+			BlockedBy: item.BlockedBy, Error: item.Error,
+		}
+		if len(p.entries) != 0 {
+			resource.Inputs = p.entries
+		}
+		candidate.Resources[item.Key] = resource
 		if opts.ResourceDone != nil {
-			if err := opts.ResourceDone(report); err != nil {
-				return candidate, err
-			}
+			item.status("update")
+			return opts.ResourceDone(item)
 		}
+		return nil
+	})
+	if err != nil {
+		return candidate, err
 	}
 	// A resource outside the run is reported from its declaration alone;
 	// nothing implicit runs it, so the run never evaluates its operation

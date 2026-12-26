@@ -388,10 +388,18 @@ relationship properties may accompany it. Stemma reads these references directly
 validates the publication graph, and reconciles selected peers first.
 
 `Identity.Resource` identifies the current resource. `Peers` maps each referenced
-resource's `ResourceReference.Key()` to its declared metadata for this connection,
+resource's `ResourceReference.Key()` to its resolved metadata for this connection,
 including unselected peers. The key defaults the API version to `stemma/v1alpha1`.
-Resolve native IDs from that metadata and the resource identity; missing peers are
-errors. Never reinterpret resource names as native strings or remote search terms.
+Resolve native IDs from that metadata and the resource identity. A missing peer
+is an error.
+
+For version retention, mark relationship lists with `x-stemma-pin: true`
+and the fields that identify their targets with `x-stemma-identity: true`.
+With `retention`, each entry in `Pins` carries one selected publication's
+relationship lists in `Metadata`, including pins released earlier in the run.
+Its `Targets` map holds identity fields for referenced resources, including
+unselected targets. Resolve names within each entry. Defer cleanup if an
+unevaluated expression leaves a reference uncertain.
 `ReconcileResponse` reports the publication and origins; it does not discover dependencies.
 
 `ResourceOutputReference` adds an output selector to resource identity for immutable
@@ -404,7 +412,10 @@ the provider. See [retention](publishing.md#identity-and-retention).
 
 ## Protocol and runtime
 
-Plugins inherit the host process environment. Use system HTTPS trust and honour
+Plugins receive the operation's settings in the request. The process inherits
+only executable search paths, temporary directory settings, Windows system
+root, HTTP(S) proxy settings and HTTPS trust overrides. Plugins run as the
+caller and must be trusted. Use system HTTPS trust and honour
 the runner's `SSL_CERT_FILE` and `SSL_CERT_DIR` overrides; keep CA configuration
 out of operation schemas. Go 1.27+ HTTP clients provide this behaviour by default.
 Clients in other runtimes must honour the same contract. See

@@ -209,7 +209,18 @@ func TestIconsAreCreatedOnceAndPublishedAsExactBytes(t *testing.T) {
 	record := func(_ context.Context, request plugin.ReconcileRequest[json.RawMessage]) (plugin.ReconcileResponse, error) {
 		if request.Method == "apply" {
 			applies++
-			published[request.Identity.Resource.Name] = request.Inputs["icon"]
+			asset := request.Inputs["icon"]
+			if asset.SHA256 != "" {
+				body, err := os.ReadFile(asset.Path)
+				if err != nil {
+					return plugin.ReconcileResponse{}, err
+				}
+				sum := sha256.Sum256(body)
+				if hex.EncodeToString(sum[:]) != asset.SHA256 {
+					t.Errorf("leased icon differs from its advertised digest for %s", request.Identity.Resource.Name)
+				}
+			}
+			published[request.Identity.Resource.Name] = asset
 		}
 		return plugin.ReconcileResponse{}, nil
 	}
@@ -283,6 +294,13 @@ func TestIconsAreCreatedOnceAndPublishedAsExactBytes(t *testing.T) {
 	}
 	if err := icon.Write(root, "shared-artwork", custom); err != nil {
 		t.Fatal(err)
+	}
+	// A checkout can change during a long run. Publish only the bytes that
+	// passed preflight, even if the declared file is replaced.
+	options.Started = func(Selection) {
+		if err := icon.Write(root, "shared-artwork", bundleArtwork); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := Run(t.Context(), options); err != nil {
 		t.Fatal(err)

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -92,6 +93,7 @@ func (b Blockers) Names() []string {
 type Publication struct {
 	Destination string               `json:"destination"`
 	Status      Status               `json:"status,omitempty"`
+	Withheld    *WithheldChanges     `json:"withheld,omitempty"`
 	Version     string               `json:"version,omitempty"`
 	Previous    string               `json:"previous,omitempty"`
 	Uploads     []plugin.Upload      `json:"uploads,omitempty"`
@@ -103,6 +105,70 @@ type Publication struct {
 	Deferred    string               `json:"deferred,omitempty"`
 	BlockedBy   Blockers             `json:"blocked_by,omitempty"`
 	Error       string               `json:"error,omitempty"`
+}
+
+// VersionChanged reports a version transition, even on partial failure.
+func (p Publication) VersionChanged() bool { return p.Version != "" && p.Version != p.Previous }
+
+// WithheldChanges keeps counts when even versions and filenames can
+// contain values derived from the environment.
+type WithheldChanges struct {
+	Uploads int `json:"uploads,omitempty"`
+	Repairs int `json:"repairs,omitempty"`
+	Removed int `json:"removed,omitempty"`
+}
+
+// A previous script or command can still contain credentials after the
+// declaration stops using them. Detection rules can also nest scripts.
+func sensitiveKey(path string) bool {
+	name := path[strings.LastIndexByte(path, '.')+1:]
+	switch name {
+	case "script", "scriptContent", "preInstallScript", "postInstallScript", "installCommandLine", "uninstallCommandLine", "install_command", "uninstall_command", "msi_properties", "installer_environment":
+		return true
+	}
+	return strings.HasSuffix(name, "_script")
+}
+
+func reportValue(data json.RawMessage) json.RawMessage {
+	if len(data) == 0 {
+		return nil
+	}
+	if trimmed := bytes.TrimSpace(data); len(trimmed) > 0 && trimmed[0] != '{' && trimmed[0] != '[' {
+		return data
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return nil
+	}
+	if !omitSensitiveValues(value) {
+		return data
+	}
+	filtered, _ := json.Marshal(value)
+	return filtered
+}
+
+func omitSensitiveValues(value any) bool {
+	changed := false
+	switch v := value.(type) {
+	case map[string]any:
+		for key, item := range v {
+			if sensitiveKey(key) {
+				delete(v, key)
+				changed = true
+			} else if omitSensitiveValues(item) {
+				changed = true
+			}
+		}
+	case []any:
+		for _, item := range v {
+			if omitSensitiveValues(item) {
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // signatureNotices returns the advisories that the signing evidence of a
@@ -157,6 +223,7 @@ type Summary struct {
 	Skipped    int `json:"skipped"`
 	NotReached int `json:"not_reached"`
 	Removed    int `json:"removed"`
+	Partial    int `json:"partial,omitempty"`
 }
 
 // Summarize counts the report's resources against the number the run selected.
@@ -175,8 +242,19 @@ func (r *Report) Summarize(selected int) {
 		case StatusSkipped:
 			s.Skipped++
 		}
+		partial := false
 		for _, publication := range resource.Publications {
+			if resource.Status.unsuccessful() && (publication.Status == StatusChanged || publication.VersionChanged() || publication.Withheld != nil ||
+				len(publication.Fields)+len(publication.Uploads)+len(publication.Removed)+len(publication.Repairs) > 0) {
+				partial = true
+			}
 			s.Removed += len(publication.Removed)
+			if publication.Withheld != nil {
+				s.Removed += publication.Withheld.Removed
+			}
+		}
+		if partial {
+			s.Partial++
 		}
 	}
 	s.NotReached = s.Resources - len(r.Resources)

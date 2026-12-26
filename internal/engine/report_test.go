@@ -65,3 +65,16 @@ func reused(resource ResourceReport) bool {
 	}
 	return len(resource.Artifacts) > 0
 }
+
+func TestFailureAfterVersionChangeIsPartial(t *testing.T) {
+	report := Report{}
+	for _, version := range []string{"1.0", "2.0"} {
+		report.Resources = append(report.Resources, ResourceReport{Status: StatusFailed, Publications: []Publication{{
+			Status: StatusFailed, Previous: "1.0", Version: version, Error: "targets rejected",
+		}}})
+	}
+	report.Summarize(2)
+	if report.Summary.Partial != 1 || report.Summary.Failed != 2 {
+		t.Fatalf("summary: %+v", report.Summary)
+	}
+}

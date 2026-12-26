@@ -126,6 +126,47 @@ wrong connections and cycles fail validation; they never fall back to native nam
 These publication relationships are separate from immutable
 [resource-output dependencies](catalogs.md#two-dependency-graphs).
 
+## Woodstar
+
+The built-in `woodstar` destination publishes Munki packages through the
+administrative API. Use the server's HTTPS origin and an account with
+permission to manage Munki software and packages.
+
+```yaml
+spec:
+  destinations:
+    school:
+      operation: woodstar
+      config:
+        url: https://woodstar.example.com
+        api_key: "{{ env.WOODSTAR_API_KEY }}"
+```
+
+In a MacSoftware declaration, use `pkginfo` for native settings and
+`targets` for label assignments. Every include follows the latest package.
+
+```yaml
+destinations:
+  school:
+    pkginfo:
+      name: ExampleEditor
+      display_name: Example Editor
+    targets:
+      include:
+        - label_name: All Hosts
+          actions: [optional_installs, managed_updates]
+      exclude: []
+    retention:
+      keep: 2
+```
+
+Omitting a target list preserves it. An empty list clears it. Labels match
+by exact name, and built-in labels can only be included. Stemma checks labels
+and package references before uploading. It publishes only changed installer
+or icon bytes and verifies the result before cleanup.
+See [Woodstar's Stemma guide](https://woodleighschool.github.io/woodstar/docs/admin/stemma)
+for scripts, actions and native fields.
+
 ## Intune
 
 The [Windows apps in Intune guide](intune-windows.md) includes a complete
@@ -468,6 +509,7 @@ applying need no local publication state.
 | Intune      | A marker line Stemma keeps in the app's notes, or `app_id` when set     |
 | Jamf        | A marker line in the package's notes plus its filename, or `package_id` |
 | Munki       | The item's name and version, and its architectures when set             |
+| Woodstar    | Exact software name and package version                                 |
 
 Munki reconciles an existing item with the same identity. Intune and Jamf require
 the marker or an explicit `app_id` or `package_id`; display names are not unique.
@@ -479,16 +521,20 @@ interruption, the next run finds the remote object and uploads content if needed
 Duplicate identities fail as ambiguous.
 `retention.keep: N` retains the current publication and the N−1 newest others the
 destination holds for the same software, including ones published before Stemma,
-plus anything still needed by native references. Protected publications do not
-consume those N slots.
+plus older versions still needed by native references. For example, with
+`keep: 2`, a pin on the second-newest version leaves 2 versions, and a pin
+on the third-newest leaves 3 when the current version is the newest.
 
 | Destination | Family and order                                              | Cleanup                                           |
 | ----------- | ------------------------------------------------------------- | ------------------------------------------------- |
 | Jamf        | Packages carrying the identity marker, by package ID          | Unreferenced package records and their content    |
 | Munki       | Items sharing the name and declared architectures, by version | Pkginfo, catalog entries, unreferenced installers |
+| Woodstar    | Packages of the same software, by creation time               | Packages without target or package pins           |
 
 Cleanup follows successful publication and intended reference updates. Incomplete
 reference reads block cleanup. Munki also preserves referenced items whose
 catalogs or installation requirements differ from the current publication.
+A version pinned by another selected publication remains protected for the
+whole run. If the consumer releases that pin, the next plan can propose removal.
 
 Keeping older content is not a rollback guarantee.

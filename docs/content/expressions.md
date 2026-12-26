@@ -97,6 +97,10 @@ null also needs a fallback, test it explicitly:
 developer: "{{ evidence.vendor.name == null ? 'Unknown' : evidence.vendor.name }}"
 ```
 
+Use a literal environment key such as `env.CLIENT_SECRET` or
+`env["CLIENT_SECRET"]`. Use `env.?CHANNEL.orValue("stable")` for an optional
+value. Dynamic keys and the whole `env` map are rejected.
+
 ## Evaluation boundaries
 
 Plugin declarations resolve while loading, because the plugins define the

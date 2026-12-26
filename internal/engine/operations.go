@@ -21,6 +21,7 @@ import (
 	"github.com/woodleighschool/stemma/internal/munkirepo"
 	"github.com/woodleighschool/stemma/internal/plugins"
 	"github.com/woodleighschool/stemma/internal/source"
+	"github.com/woodleighschool/stemma/internal/woodstar"
 	"github.com/woodleighschool/stemma/plugin"
 )
 
@@ -62,7 +63,7 @@ func ProjectContracts(ctx context.Context, opts Options) (result Contracts, err 
 
 // ValidateProject checks the catalog as written: declared fields, expressions,
 // operation contracts and the resource and publication graphs. It reads no
-// environment values, lock or input content. Settings, inputs and metadata
+// environment values or input content. Settings, inputs and metadata
 // that hold expressions are checked by schema, and their values by the
 // commands that use them.
 func ValidateProject(ctx context.Context, opts Options) (err error) {
@@ -87,11 +88,28 @@ func ValidateProject(ctx context.Context, opts Options) (err error) {
 	if err != nil {
 		return err
 	}
-	if err := verifyIcons(root, plans, selected); err != nil {
+	if _, err := loadIcons(ctx, root, plans, selected, nil, opts.Jobs); err != nil {
 		return err
 	}
-	_, err = planDestinations(ctx, p, plans, ops, root, selected, false)
-	return err
+	if _, err := planDestinations(ctx, p, plans, ops, root, selected, false); err != nil {
+		return err
+	}
+	if !opts.CheckLock {
+		return nil
+	}
+	// Walk the validated graph backwards. A profiled producer still needs a
+	// lock when the default run consumes it.
+	required := map[string]bool{}
+	for _, key := range slices.Backward(selected) {
+		if required[key] || isRoot(p.Resources[key], nil) {
+			required[key] = true
+			for _, producer := range producers(plans[key]) {
+				required[producer] = true
+			}
+		}
+	}
+	keys := sortedKeys(required)
+	return lock.Check(root, declarations(plans, keys), unselected(p.Resources, keys))
 }
 
 func projectOperations(ctx context.Context, p config.Project, opts Options) (*operations, func(), error) {
@@ -129,13 +147,7 @@ func (o *operations) configuration(name string, settings map[string]any, resolve
 	if err != nil {
 		return err
 	}
-	schema := op.ConfigSchema
-	if !resolved {
-		if schema, err = config.ExpressionSchema(schema); err != nil {
-			return err
-		}
-	}
-	if len(schema) == 0 {
+	if len(op.ConfigSchema) == 0 {
 		return nil
 	}
 	if settings == nil {
@@ -145,7 +157,7 @@ func (o *operations) configuration(name string, settings map[string]any, resolve
 	if err != nil {
 		return err
 	}
-	if err := plugin.ValidateSchema(schema, data); err != nil {
+	if err := o.validate(op.ConfigSchema, data, !resolved); err != nil {
 		return fmt.Errorf("operation %s config: %w", name, err)
 	}
 	return nil
@@ -181,28 +193,53 @@ func (o *operations) validateInput(ctx context.Context, input plugin.Input) erro
 		if !written {
 			return o.call(ctx, input.Resolver, "validate", plugin.ResolveRequest[json.RawMessage]{Config: data, Base: input.Base}, nil)
 		}
-		schema, err = config.ExpressionSchema(operation.ConfigSchema)
+		schema = operation.ConfigSchema
 	}
-	if err != nil || len(schema) == 0 {
+	if err != nil {
 		return err
 	}
-	return plugin.ValidateSchema(schema, data)
+	return o.validate(schema, data, true)
 }
 
-// nativeInputSchema describes the built-in resolvers' settings, accepting
-// expressions in place of values.
 var nativeInputSchema = sync.OnceValues(func() (json.RawMessage, error) {
-	data, err := json.Marshal(source.InputSchema(reflect.TypeFor[plugin.Input]()))
-	if err != nil {
-		return nil, err
-	}
-	return config.ExpressionSchema(data)
+	return json.Marshal(source.InputSchema(reflect.TypeFor[plugin.Input]()))
 })
+
+// Only schemas are cached, never the data being checked. Declarations accept
+// expressions in place of values. Resolved inputs must satisfy the native schema.
+type schemaKey struct {
+	native      string
+	expressions bool
+}
+
+func (o *operations) validate(schema, data json.RawMessage, expressions bool) error {
+	if len(schema) == 0 {
+		return nil
+	}
+	key := schemaKey{string(schema), expressions}
+	if cached, ok := o.validators.Load(key); ok {
+		return cached.(func(json.RawMessage) error)(data)
+	}
+	if expressions {
+		var err error
+		schema, err = config.ExpressionSchema(schema)
+		if err != nil {
+			return err
+		}
+	}
+	validate, err := plugin.CompileSchema(schema)
+	if err != nil {
+		return err
+	}
+	o.validators.Store(key, validate)
+	return validate(data)
+}
 
 type reconcileHandler func(context.Context, plugin.ReconcileRequest[json.RawMessage]) (plugin.ReconcileResponse, error)
 
 type operations struct {
-	registry *plugin.Registry
+	registry   *plugin.Registry
+	validators sync.Map // schemaKey -> func(json.RawMessage) error
 	// Built-in versions change when their outputs or evidence change, including
 	// through shared dependencies. External plugins use their bundle identity.
 	identity map[string]string
@@ -227,6 +264,7 @@ func schemaJSON(value any) json.RawMessage {
 func builtins(handlers map[string]reconcileHandler) (*operations, error) {
 	ops := &operations{registry: plugin.New("stemma", "operations/4"), identity: map[string]string{}, external: map[string]bool{}, unavailable: map[string]error{}, unavailableKinds: map[plugin.ResourceKind]error{}, failed: map[string]error{}}
 	for _, err := range []error{
+		woodstar.Register(ops.registry),
 		plugin.Register(ops.registry, plugin.Operation{
 			Name: "munki", Kind: "reconcile", SideEffects: "remote", Methods: []string{"validate", "plan", "apply"},
 			RequiresInspection: true, Content: &plugin.ContentContract{Formats: []string{"pkg", "dmg"}, SourceFree: true},
@@ -246,8 +284,8 @@ func builtins(handlers map[string]reconcileHandler) (*operations, error) {
 			return nil, err
 		}
 	}
-	for _, name := range []string{"munki", "intune", "jamf"} {
-		ops.identity[name] = "stemma/operations/4"
+	for _, op := range ops.registry.Descriptor().Operations {
+		ops.identity[op.Name] = "stemma/operations/4"
 	}
 	if err := registerKinds(ops); err != nil {
 		return nil, err
@@ -284,10 +322,8 @@ func (o *operations) operation(name string) (plugin.Operation, error) {
 }
 
 func (o *operations) lookup(name, noun string) (plugin.Operation, error) {
-	for _, operation := range o.registry.Descriptor().Operations {
-		if operation.Name == name {
-			return operation, nil
-		}
+	if operation, ok := o.registry.Lookup(name); ok {
+		return operation, nil
 	}
 	if err, ok := o.unavailable[name]; ok {
 		return plugin.Operation{}, err

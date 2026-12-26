@@ -39,10 +39,12 @@ type Options struct {
 	// from the catalog at this Git revision, after checking the lock's
 	// shape.
 	ChangedSince string
-	// Jobs bounds independent preparations; zero uses two workers.
-	Jobs  int
-	Lock  lock.Options
-	Icons IconOptions
+	// Jobs bounds concurrent resource acquisition and preparation; zero uses two workers.
+	Jobs int
+	// CheckLock makes validation check the default selection against the input lock.
+	CheckLock bool
+	Lock      lock.Options
+	Icons     IconOptions
 	// Input selects artwork or facts without building the selected resource.
 	Input InputSelection
 	// Output names the resource output the artifact method materializes;
@@ -188,7 +190,8 @@ type execution struct {
 	// destinations are the selected publications and connections their
 	// evaluated settings, which only plan and apply read.
 	destinations map[destinationRef]destinationPlan
-	connections  map[string]json.RawMessage
+	connections  map[string]destinationConnection
+	artwork      map[string]*Prepared
 	locked       *lock.Update
 	inputOwner   string
 
@@ -267,7 +270,7 @@ func (e *execution) begin(ctx context.Context) (err error) {
 	if e.publishing() {
 		// Locking and icon creation come first for a new declaration, so only
 		// publication requires the asset.
-		if err := verifyIcons(s.root, e.plans, e.selected); err != nil {
+		if e.artwork, err = loadIcons(ctx, s.root, e.plans, e.selected, s.store, e.opts.Jobs); err != nil {
 			return err
 		}
 	}
@@ -279,13 +282,13 @@ func (e *execution) begin(ctx context.Context) (err error) {
 	}
 	// Publication connects with evaluated settings, so a missing value fails
 	// before anything is acquired.
-	e.connections = map[string]json.RawMessage{}
+	e.connections = map[string]destinationConnection{}
 	if e.publishing() {
 		for node := range e.destinations {
-			e.connections[node.Destination] = nil
+			e.connections[node.Destination] = destinationConnection{}
 		}
 		for _, name := range sortedKeys(e.connections) {
-			if e.connections[name], err = connectionSettings(s.ops, name, s.project.Destinations[name]); err != nil {
+			if e.connections[name], err = connectionSettings(s.ops, s.root, name, s.project.Destinations[name]); err != nil {
 				return err
 			}
 		}
@@ -303,13 +306,7 @@ func (e *execution) begin(ctx context.Context) (err error) {
 // run prepares selected resources and reconciles their destinations,
 // then finishes the project lock update.
 func (e *execution) run(ctx context.Context) error {
-	if e.opts.Method == "update" {
-		for _, key := range e.selected {
-			if err := e.prepare(ctx, key); err != nil {
-				return err
-			}
-		}
-	} else if err := e.runResources(ctx); err != nil {
+	if err := e.runResources(ctx); err != nil {
 		return err
 	}
 	return e.commit(ctx)
@@ -463,32 +460,24 @@ func (e *execution) materialize(ctx context.Context) error {
 	return e.complete(ctx, item)
 }
 
-func (e *execution) inputs(plan resourcePlan, entries map[string]source.Entry) (map[string]Prepared, error) {
-	inputs := map[string]Prepared{}
-	for _, name := range sortedKeys(plan.Inputs) {
-		input, err := e.input(plan.Inputs[name], entries[name])
-		if err != nil {
-			return nil, fmt.Errorf("input %s: %w", name, err)
-		}
-		inputs[name] = input
+func (e *execution) sourceInput(entry source.Entry) (Prepared, error) {
+	ref, err := e.session.store.Lookup(entry.Content.SHA256)
+	if err != nil {
+		return Prepared{}, err
 	}
-	return inputs, nil
+	evidence := maps.Clone(entry.Evidence)
+	if entry.Version != "" {
+		if evidence == nil {
+			evidence = map[string]json.RawMessage{}
+		}
+		evidence["source"], _ = json.Marshal(map[string]string{"version": entry.Version})
+	}
+	return Prepared{Payload: ref, Filename: entry.Content.Filename, Tree: entry.Content.Tree, Mode: entry.Content.Mode, Version: entry.Version, ContentRoot: entry.Content.Root, InputsHash: entry.Content.SHA256, Evidence: evidence}, nil
 }
 
 func (e *execution) input(input plugin.Input, entry source.Entry) (Prepared, error) {
 	if input.Resource == nil {
-		ref, err := e.session.store.Lookup(entry.Content.SHA256)
-		if err != nil {
-			return Prepared{}, err
-		}
-		evidence := maps.Clone(entry.Evidence)
-		if entry.Version != "" {
-			if evidence == nil {
-				evidence = map[string]json.RawMessage{}
-			}
-			evidence["source"], _ = json.Marshal(map[string]string{"version": entry.Version})
-		}
-		return Prepared{Payload: ref, Filename: entry.Content.Filename, Tree: entry.Content.Tree, Mode: entry.Content.Mode, Version: entry.Version, ContentRoot: entry.Content.Root, InputsHash: entry.Content.SHA256, Evidence: evidence}, nil
+		return e.sourceInput(entry)
 	}
 	ref := input.Resource
 	producer := e.prepared[ref.Key()]

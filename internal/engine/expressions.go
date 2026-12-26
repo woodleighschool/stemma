@@ -29,7 +29,7 @@ func resourceDeclaration(resource config.Resource, evaluate bool) (map[string]an
 				return nil, nil, fmt.Errorf("inputs: %w", err)
 			}
 			if evaluate {
-				resolved, err := expression.Eval(value, expression.Env())
+				resolved, err := expression.EvalWithEnvironment(value, nil)
 				if err != nil {
 					return nil, nil, fmt.Errorf("inputs: %w", err)
 				}
@@ -53,7 +53,7 @@ func resourceDeclaration(resource config.Resource, evaluate bool) (map[string]an
 			return nil, nil, err
 		}
 		if evaluate {
-			resolved, err := expression.Eval(raw, expression.Env())
+			resolved, err := expression.EvalWithEnvironment(raw, nil)
 			if err != nil {
 				return nil, nil, err
 			}

@@ -58,7 +58,11 @@ func compile(source string) ([]segment, error) {
 		if err := issues.Err(); err != nil {
 			return nil, fmt.Errorf("expression at character %d: %w", utf8.RuneCountInString(source[:index])+1, err)
 		}
-		parts = append(parts, segment{tree: tree, offset: utf8.RuneCountInString(source[:index])})
+		keys, err := environmentKeys(tree)
+		if err != nil {
+			return nil, fmt.Errorf("expression at character %d: %w", utf8.RuneCountInString(source[:index])+1, err)
+		}
+		parts = append(parts, segment{tree: tree, variables: keys, offset: utf8.RuneCountInString(source[:index])})
 		offset = index + 2 + consumed
 	}
 	if text.Len() != 0 || len(parts) == 0 {

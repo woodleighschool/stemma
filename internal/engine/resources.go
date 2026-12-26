@@ -274,17 +274,8 @@ func discoverKind(ctx context.Context, ops *operations, kinds map[plugin.Resourc
 		return resourcePlan{}, err
 	}
 	var result plugin.ResourceResult
-	schema := op.ConfigSchema
-	if !environment || deferredPreparation(r) {
-		schema, err = config.ExpressionSchema(schema)
-		if err != nil {
-			return resourcePlan{}, err
-		}
-	}
-	if len(schema) > 0 {
-		if err := plugin.ValidateSchema(schema, encoded); err != nil {
-			return resourcePlan{}, fmt.Errorf("resource %s config: %w", key, err)
-		}
+	if err := ops.validate(op.ConfigSchema, encoded, !environment || deferredPreparation(r)); err != nil {
+		return resourcePlan{}, fmt.Errorf("resource %s config: %w", key, err)
 	}
 	if err := ops.call(ctx, op.Name, "discover", plugin.ResourceRequest[json.RawMessage]{Config: encoded, Identity: r.Reference(), Derive: derive}, &result); err != nil {
 		return resourcePlan{}, fmt.Errorf("resource %s: %w", key, err)

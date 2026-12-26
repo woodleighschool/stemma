@@ -34,14 +34,14 @@ func resolveMetadata(software plugin.ResourceResult, native map[string]any, fact
 	if err != nil {
 		return nil, nil, err
 	}
-	contexts := expression.Env()
+	var contexts map[string]any
 	if err := json.Unmarshal(data, &contexts); err != nil {
 		return nil, nil, err
 	}
 	if evidence == nil {
 		contexts["evidence"] = map[string]any{}
 	}
-	resolved, err := expression.Eval(native, contexts)
+	resolved, err := expression.EvalWithEnvironment(native, contexts)
 	if err != nil {
 		return nil, nil, err
 	}

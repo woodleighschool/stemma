@@ -104,7 +104,7 @@ func (r Resource) validate() error {
 
 // Destination keeps connection settings separate from native software metadata.
 type Destination struct {
-	Operation string         `yaml:"operation" json:"operation" jsonschema_description:"Registered destination operation, such as munki, intune or jamf. Executable plugins register their own operation names."`
+	Operation string         `yaml:"operation" json:"operation" jsonschema_description:"Registered destination operation, such as munki, woodstar, intune or jamf."`
 	Config    map[string]any `yaml:"config,omitempty" json:"config,omitempty" jsonschema_description:"Destination-specific connection configuration. Reference credential environment variables instead of embedding secrets."`
 }
 

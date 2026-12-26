@@ -4,6 +4,7 @@ package expression
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"reflect"
@@ -159,52 +160,66 @@ func Roots(value any) ([]string, error) {
 	return sortedKeys(found), nil
 }
 
-// Env captures the process environment in a context suitable for Eval.
-func Env() map[string]any {
-	environment := map[string]string{}
-	for _, entry := range os.Environ() {
-		key, value, ok := strings.Cut(entry, "=")
-		if ok {
-			environment[key] = value
-		}
+// EvalWithEnvironment adds only the environment variables the declaration names.
+func EvalWithEnvironment(value any, contexts map[string]any) (any, error) {
+	env, err := Environment(value)
+	if err != nil {
+		return nil, err
 	}
-	return map[string]any{"env": environment}
+	data := map[string]any{}
+	maps.Copy(data, contexts)
+	data["env"] = env
+	return Eval(value, data)
 }
 
 // Environment captures only environment keys referenced by expressions. Missing
-// keys remain absent so optional lookups can use their fallback. Dynamic key
-// access, or use of the whole env object, conservatively captures all keys.
+// keys stay absent so optional lookups can use their fallback.
 func Environment(value any) (map[string]string, error) {
-	keys := map[string]bool{}
-	all := false
+	env := map[string]string{}
 	err := visitExpressions(value, func(part segment) {
-		used, bounded := map[int64]bool{}, map[int64]bool{}
-		ast.PostOrderVisit(part.tree.NativeRep().Expr(), ast.NewExprVisitor(func(node ast.Expr) {
-			if node.Kind() == ast.IdentKind && node.AsIdent() == "env" {
-				used[node.ID()] = true
+		for _, name := range part.variables {
+			if v, ok := os.LookupEnv(name); ok {
+				env[name] = v
 			}
-			if target, key, ok := selection(node); ok && target.Kind() == ast.IdentKind && target.AsIdent() == "env" {
-				bounded[target.ID()], keys[key] = true, true
-			}
-		}))
-		for id := range used {
-			all = all || !bounded[id]
 		}
 	})
 	if err != nil {
 		return nil, err
 	}
-	if all {
-		return Env()["env"].(map[string]string), nil
-	}
-	environment := map[string]string{}
-	for key := range keys {
-		if value, ok := os.LookupEnv(key); ok {
-			environment[key] = value
-		}
-	}
-	return environment, nil
+	return env, nil
 }
+
+// environmentKeys records the literal key at each lookup. A dynamic key or
+// the whole env map would require sending every process variable to a plugin.
+func environmentKeys(tree *cel.Ast) (map[int64]string, error) {
+	var keys map[int64]string
+	unbound := map[int64]bool{}
+	ast.PostOrderVisit(tree.NativeRep().Expr(), ast.NewExprVisitor(func(node ast.Expr) {
+		if node.Kind() == ast.IdentKind && node.AsIdent() == "env" {
+			unbound[node.ID()] = true
+		}
+		if target, key, ok := selection(node); ok && unbound[target.ID()] {
+			delete(unbound, target.ID())
+			if keys == nil {
+				keys = map[int64]string{}
+			}
+			keys[node.ID()] = key
+		}
+	}))
+	if len(unbound) > 0 {
+		return nil, errors.New("select an environment variable by its literal name")
+	}
+	return keys, nil
+}
+
+// MissingVariableError identifies a literal key, safe to report without CEL's
+// evaluated operands.
+type MissingVariableError string
+
+func (name MissingVariableError) Error() string {
+	return fmt.Sprintf("%s: environment variable %q", ErrMissingReference, string(name))
+}
+func (MissingVariableError) Unwrap() error { return ErrMissingReference }
 
 // Uses reports the keys of a context root whose field expressions read, such
 // as the inputs whose facts are used. Reading a key's whole value counts as
@@ -285,9 +300,10 @@ func visitExpressions(value any, visit func(segment)) error {
 }
 
 type segment struct {
-	text   string
-	tree   *cel.Ast
-	offset int
+	text      string
+	tree      *cel.Ast
+	variables map[int64]string
+	offset    int
 }
 
 func (s segment) roots() []string {
@@ -325,6 +341,9 @@ func (s segment) eval(contexts map[string]any) (any, error) {
 			reason = errors.New("evaluation cost limit exceeded")
 		}
 		if evaluationError, ok := errors.AsType[*types.Err](err); ok {
+			if key, ok := s.variables[evaluationError.NodeID()]; ok && errors.Is(reason, ErrMissingReference) {
+				reason = MissingVariableError(key)
+			}
 			location := s.tree.NativeRep().SourceInfo().GetStartLocation(evaluationError.NodeID())
 			return nil, fmt.Errorf("expression at character %d, line %d, column %d: %w", s.offset+1, location.Line(), location.Column()+1, reason)
 		}

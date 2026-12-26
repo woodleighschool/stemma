@@ -62,7 +62,7 @@ func resolveSettings(settings map[string]any) (map[string]any, error) {
 	if settings == nil {
 		return nil, nil
 	}
-	resolved, err := expression.Eval(settings, expression.Env())
+	resolved, err := expression.EvalWithEnvironment(settings, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func evaluateEnvironment(object map[string]any, key string) error {
 	if err := expression.Check(value, "env"); err != nil {
 		return err
 	}
-	resolved, err := expression.Eval(value, expression.Env())
+	resolved, err := expression.EvalWithEnvironment(value, nil)
 	if err != nil {
 		return err
 	}

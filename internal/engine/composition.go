@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -21,11 +23,38 @@ type destinationRef struct {
 }
 
 type destinationPlan struct {
-	requires []destinationRef
-	peers    map[string]json.RawMessage
+	pins      json.RawMessage
+	pinSchema *pinSchema
+	targets   map[string]json.RawMessage
+	requires  []destinationRef
+	peers     map[string]json.RawMessage
 	// environment reports whether the metadata, or a peer's, reads env values,
 	// which only publication needs.
 	environment bool
+}
+
+// A plugin can interpolate metadata into both diagnostics and progress.
+// Retain the host stage and outcome, which contain only declared names.
+func (p destinationPlan) metadataContext(ctx context.Context) context.Context {
+	if p.environment {
+		return plugin.WithLogger(ctx, slog.New(slog.DiscardHandler))
+	}
+	return ctx
+}
+
+func (p destinationPlan) metadataError(err error) error {
+	if err == nil || !p.environment {
+		return err
+	}
+	if missing, ok := errors.AsType[expression.MissingVariableError](err); ok {
+		return missing
+	}
+	for _, cause := range []error{context.Canceled, context.DeadlineExceeded, expression.ErrMissingReference} {
+		if errors.Is(err, cause) {
+			return cause
+		}
+	}
+	return errors.New("destination failed (details withheld for environment-derived metadata)")
 }
 
 // planDestinations checks the publication graph and the selected publications.
@@ -47,6 +76,9 @@ func planDestinations(ctx context.Context, project config.Project, plans map[str
 			node := destinationRef{key, destination}
 			plan, err := checkPublication(ctx, project, plans, ops, root, selected, environment, node, graph[node])
 			if err != nil {
+				if plan.environment {
+					return nil, fmt.Errorf("%s/%s: %w", key, destination, plan.metadataError(err))
+				}
 				return nil, err
 			}
 			result[node] = plan
@@ -136,14 +168,28 @@ func checkPublication(ctx context.Context, project config.Project, plans map[str
 	if err != nil {
 		return plan, err
 	}
-	declaredSchema, err := config.ExpressionSchema(op.MetadataSchema)
-	if err != nil {
-		return plan, err
-	}
-	if len(declaredSchema) > 0 {
-		if err := plugin.ValidateSchema(declaredSchema, metadata); err != nil {
-			return plan, fmt.Errorf("%s/%s metadata: %w", key, destination, err)
+	if environment {
+		plan.pinSchema, err = retentionSchema(op.MetadataSchema)
+		if err != nil {
+			return plan, err
 		}
+		plan.pins, err = plan.pinSchema.project(native, false, nil)
+		if err != nil {
+			return plan, err
+		}
+		if plan.pinSchema != nil && len(plan.peers) > 0 {
+			plan.targets = make(map[string]json.RawMessage, len(plan.peers))
+			for key := range plan.peers {
+				target := destinationMetadata(plans[key].Destinations[destination])
+				plan.targets[key], err = plan.pinSchema.project(target, true, nil)
+				if err != nil {
+					return plan, err
+				}
+			}
+		}
+	}
+	if err := ops.validate(op.MetadataSchema, metadata, true); err != nil {
+		return plan, fmt.Errorf("%s/%s metadata: %w", key, destination, err)
 	}
 	roots, err := expression.Roots(native)
 	if err != nil {
@@ -152,10 +198,8 @@ func checkPublication(ctx context.Context, project config.Project, plans map[str
 	deferred := slices.Contains(roots, "facts") || slices.Contains(roots, "evidence")
 	plan.environment = slices.Contains(roots, "env")
 	for _, peer := range sortedKeys(plan.peers) {
-		if len(declaredSchema) > 0 {
-			if err := plugin.ValidateSchema(declaredSchema, plan.peers[peer]); err != nil {
-				return plan, fmt.Errorf("%s/%s peer %s metadata: %w", key, destination, peer, err)
-			}
+		if err := ops.validate(op.MetadataSchema, plan.peers[peer], true); err != nil {
+			return plan, fmt.Errorf("%s/%s peer %s metadata: %w", key, destination, peer, err)
 		}
 		roots, err := expression.Roots(destinationMetadata(plans[peer].Destinations[destination]))
 		if err != nil {
@@ -172,6 +216,7 @@ func checkPublication(ctx context.Context, project config.Project, plans map[str
 	if deferred || plan.environment && !environment {
 		return plan, nil
 	}
+	ctx = plan.metadataContext(ctx)
 	// Provider validation only receives evaluated metadata. Preparation
 	// supplies contexts for declarations that depend on artifact evidence.
 	resolved, _, err := resolveMetadata(software.ResourceResult, native, plugin.Facts{}, nil)
@@ -181,7 +226,7 @@ func checkPublication(ctx context.Context, project config.Project, plans map[str
 	if metadata, err = json.Marshal(resolved); err != nil {
 		return plan, err
 	}
-	peers, err := resolvePeerMetadata(ctx, nil, plans, destination, plan.peers, nil, op.MetadataSchema)
+	peers, err := ops.resolvePeerMetadata(ctx, nil, plans, destination, plan.peers, nil, op.MetadataSchema)
 	if err != nil {
 		return plan, fmt.Errorf("%s/%s: %w", key, destination, err)
 	}
@@ -196,7 +241,7 @@ func checkPublication(ctx context.Context, project config.Project, plans map[str
 	return plan, nil
 }
 
-func resolvePeerMetadata(ctx context.Context, store *cas.Store, plans map[string]resourcePlan, destination string, peers map[string]json.RawMessage, prepared map[string]preparedResource, schema json.RawMessage) (map[string]json.RawMessage, error) {
+func (o *operations) resolvePeerMetadata(ctx context.Context, store *cas.Store, plans map[string]resourcePlan, destination string, peers map[string]json.RawMessage, prepared map[string]preparedResource, schema json.RawMessage) (map[string]json.RawMessage, error) {
 	result := make(map[string]json.RawMessage, len(peers))
 	for _, key := range sortedKeys(peers) {
 		plan := plans[key]
@@ -232,10 +277,8 @@ func resolvePeerMetadata(ctx context.Context, store *cas.Store, plans map[string
 		if err != nil {
 			return nil, err
 		}
-		if len(schema) > 0 {
-			if err := plugin.ValidateSchema(schema, data); err != nil {
-				return nil, fmt.Errorf("peer %s metadata: %w", key, err)
-			}
+		if err := o.validate(schema, data, false); err != nil {
+			return nil, fmt.Errorf("peer %s metadata: %w", key, err)
 		}
 		result[key] = data
 	}

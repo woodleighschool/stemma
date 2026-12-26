@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"github.com/woodleighschool/stemma/internal/cas"
 	"github.com/woodleighschool/stemma/internal/config"
 	"github.com/woodleighschool/stemma/internal/expression"
+	"github.com/woodleighschool/stemma/internal/munkirepo"
 	"github.com/woodleighschool/stemma/plugin"
 )
 
@@ -96,7 +98,12 @@ func (e *execution) publishTo(ctx context.Context, ref destinationRef, resource 
 	}
 	ctx = plugin.WithLogger(ctx, plugin.Logger(ctx).With("resource", software.Resource.Kind+"/"+software.Resource.Metadata.Name, "destination", destination, "phase", phase))
 	done := plugin.Stage(ctx, stage)
-	defer func() { done(runErr) }()
+	plan := e.destinations[ref]
+	defer func() {
+		runErr = plan.metadataError(runErr)
+		done(runErr)
+	}()
+	ctx = plan.metadataContext(ctx)
 	prepared, present := resource.outputs["installer"]
 	if reference, ok := software.Destinations[destination]["installer"].(string); ok {
 		prepared, present = resource.outputs[reference]
@@ -110,7 +117,7 @@ func (e *execution) publishTo(ctx context.Context, ref destinationRef, resource 
 	if err != nil {
 		return err
 	}
-	peers, err := resolvePeerMetadata(ctx, s.store, e.plans, destination, e.destinations[ref].peers, e.prepared, operation.MetadataSchema)
+	peers, err := s.ops.resolvePeerMetadata(ctx, s.store, e.plans, destination, plan.peers, e.prepared, operation.MetadataSchema)
 	if err != nil {
 		return err
 	}
@@ -154,28 +161,55 @@ func (e *execution) publishTo(ctx context.Context, ref destinationRef, resource 
 		artifact.Path = ""
 		request.Inputs[input] = artifact.artifact()
 	}
-	if software.Icon != "" && e.publishing() {
-		artifact, err := iconInput(ctx, s.store, s.root, software.Icon)
-		if err != nil {
-			return err
-		}
-		request.Inputs["icon"] = artifact.artifact()
+	if artwork := e.artwork[software.Icon]; artwork != nil {
+		request.Inputs["icon"] = artwork.artifact()
 	}
 	if e.publishing() {
 		request.Method = e.opts.Method
-		request.Config = e.connections[destination]
+		request.Config = e.connections[destination].settings
+		if effective["retention"] != nil {
+			request.Pins = e.retentionPins(ref)
+		}
 	}
 	response, err := e.callDestination(ctx, d.Operation, request, work)
-	publication.Metadata, publication.Origins = response.Metadata, mergeOrigins(origins, response.Origins)
+	if request.Method == "apply" && plan.pinSchema != nil && len(response.Fields) > 0 {
+		var pinErr error
+		plan.pins, pinErr = plan.pinSchema.project(metadata, false, response.Fields)
+		if pinErr != nil {
+			return errors.Join(err, pinErr)
+		}
+		e.destinations[ref] = plan
+	}
+	private := plan.environment
+	if !private {
+		publication.Metadata = reportValue(response.Metadata)
+		publication.Origins = mergeOrigins(origins, response.Origins)
+	}
 	if err == nil && len(response.Metadata) == 0 {
 		publication.Deferred = "the " + d.Operation + " destination does not report the values it derives"
 	}
 	if !e.publishing() {
 		return err
 	}
-	publication.Version, publication.Previous = response.Version, response.Previous
-	publication.Uploads, publication.Fields, publication.Removed = response.Uploads, response.Fields, response.Removed
-	publication.Repairs = response.Repairs
+	if private {
+		if response.Changed() {
+			publication.Withheld = &WithheldChanges{
+				Uploads: len(response.Uploads), Repairs: len(response.Repairs), Removed: len(response.Removed),
+			}
+		}
+	} else {
+		publication.Version, publication.Previous = response.Version, response.Previous
+		publication.Uploads, publication.Removed = response.Uploads, response.Removed
+		publication.Repairs = response.Repairs
+	}
+	for _, field := range response.Fields {
+		if private || sensitiveKey(field.Field) {
+			field.Before, field.After = nil, nil
+		} else {
+			field.Before, field.After = reportValue(field.Before), reportValue(field.After)
+		}
+		publication.Fields = append(publication.Fields, field)
+	}
 	publication.Status = StatusUnchanged
 	if response.Changed() {
 		publication.Status = StatusChanged
@@ -264,17 +298,48 @@ func (e *execution) callDestination(ctx context.Context, operation string, reque
 	return response, err
 }
 
+type destinationConnection struct {
+	settings   json.RawMessage
+	operation  string
+	repository string
+}
+
+// A second name or credential for a repository does not isolate its packages.
+func (c destinationConnection) sameRepository(other destinationConnection) bool {
+	if c.operation != other.operation {
+		return false
+	}
+	if c.repository != "" {
+		return c.repository == other.repository
+	}
+	return bytes.Equal(c.settings, other.settings)
+}
+
 // connectionSettings evaluates a destination's settings for publication and
 // checks them against its operation's schema.
-func connectionSettings(ops *operations, name string, destination config.Destination) (json.RawMessage, error) {
+func connectionSettings(ops *operations, root, name string, destination config.Destination) (destinationConnection, error) {
 	settings, err := destination.ResolvedConfig()
 	if err == nil {
 		err = ops.configuration(destination.Operation, settings, true)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("destination %s: %w", name, err)
+		return destinationConnection{}, fmt.Errorf("destination %s: %w", name, err)
 	}
-	return json.Marshal(settings)
+	connection := destinationConnection{operation: destination.Operation}
+	switch destination.Operation {
+	case "woodstar":
+		origin, _ := settings["url"].(string)
+		connection.repository = strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(origin), "/"), ":443")
+	case "munki":
+		path, _ := settings["path"].(string)
+		path = munkirepo.Config{Path: path}.Repository(root)
+		if target, err := filepath.EvalSymlinks(path); err == nil {
+			path = target
+		}
+		connection.repository = filepath.Clean(path)
+	}
+	connection.settings, err = json.Marshal(settings)
+	return connection, err
 }
 
 func destinationReferences(metadata map[string]any) map[string]string {

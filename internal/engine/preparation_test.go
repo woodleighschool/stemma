@@ -23,16 +23,12 @@ import (
 	"github.com/woodleighschool/stemma/plugin"
 )
 
-func TestParallelPreparationAcquiresSharedColdInputOnce(t *testing.T) {
-	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		_, _ = w.Write([]byte("shared payload"))
-	}))
-	defer server.Close()
+func downloadProject(t *testing.T, urls ...string) string {
+	t.Helper()
 	var manifest strings.Builder
 	manifest.WriteString("apiVersion: stemma/v1alpha1\nkind: Project\nmetadata: {name: fixture}\nspec:\n  imports: ['*.software.yaml']\n")
-	for _, name := range []string{"a", "b", "c"} {
+	for i, url := range urls {
+		name := fmt.Sprintf("pkg%d", i)
 		fmt.Fprintf(&manifest, `---
 apiVersion: stemma/v1alpha1
 kind: BuildMacPkg
@@ -46,10 +42,87 @@ spec:
   package:
     identifier: org.example.%s
     version: '1.0'
-`, name, server.URL+"/payload", name)
+`, name, url, name)
 	}
 	project := filepath.Join(t.TempDir(), "stemma.yaml")
 	testproject.Write(t, project, manifest.String())
+	return project
+}
+
+func TestIndependentAcquisitionsOverlap(t *testing.T) {
+	for _, method := range []string{"update", "prepare", "resolve"} {
+		t.Run(method, func(t *testing.T) {
+			var active atomic.Int32
+			overlap := make(chan struct{})
+			var arrivals atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				n := active.Add(1)
+				defer active.Add(-1)
+				if n > 2 {
+					t.Errorf("jobs=2 allowed %d concurrent transfers", n)
+				}
+				nth := arrivals.Add(1)
+				if method == "prepare" {
+					// The initial update seeds the three reviewed inputs.
+					nth -= 3
+				}
+				if nth == 2 {
+					close(overlap)
+				}
+				if nth == 1 {
+					select {
+					case <-overlap:
+					case <-r.Context().Done():
+						return
+					}
+				}
+				_, _ = w.Write([]byte(r.URL.Path))
+			}))
+			defer server.Close()
+			project := downloadProject(t, server.URL+"/a", server.URL+"/b", server.URL+"/c")
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			opts := Options{ConfigPath: project, CacheDir: t.TempDir(), Jobs: 2, Method: "update"}
+			want := int32(3)
+			if method == "resolve" {
+				candidate, err := Resolve(ctx, opts)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, item := range candidate.Resources {
+					if item.Error != "" {
+						t.Fatal(item.Error)
+					}
+				}
+			} else {
+				if _, err := Run(ctx, opts); err != nil {
+					t.Fatal(err)
+				}
+				if method == "prepare" {
+					// A fresh cache forces acquisition of reviewed bytes.
+					opts.Method, opts.CacheDir = "prepare", t.TempDir()
+					want += 3
+					if _, err := Run(ctx, opts); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if arrivals.Load() != want {
+				t.Fatalf("got %d transfers, want %d", arrivals.Load(), want)
+			}
+		})
+	}
+}
+
+func TestParallelPreparationAcquiresSharedColdInputOnce(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		_, _ = w.Write([]byte("shared payload"))
+	}))
+	defer server.Close()
+	url := server.URL + "/payload"
+	project := downloadProject(t, url, url, url)
 	options := Options{ConfigPath: project, CacheDir: t.TempDir(), Method: "update", Jobs: 2}
 	if _, err := Run(t.Context(), options); err != nil {
 		t.Fatal(err)

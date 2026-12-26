@@ -111,11 +111,52 @@ func TestCommandsReadEnvironmentValuesWhereTheyUseThem(t *testing.T) {
 		t.Fatalf("preparation read publication values: %v", err)
 	}
 	for _, missing := range []string{"STEMMA_TEST_DESCRIPTION", "STEMMA_TEST_REPO"} {
-		if err := run("plan", missing); err == nil || !strings.Contains(err.Error(), "required reference is missing") {
+		if err := run("plan", missing); err == nil || !strings.Contains(err.Error(), missing) {
 			t.Fatalf("publication without %s: %v", missing, err)
 		}
 	}
 	if err := run("plan", "STEMMA_TEST_KEY"); err != nil {
 		t.Fatalf("publication with every value it uses: %v", err)
+	}
+}
+
+func TestLockedValidationChecksOnlyReachableInputsWithoutReadingValues(t *testing.T) {
+	opts := environmentFixture(t)
+	filename := filepath.Join(filepath.Dir(opts.ConfigPath), "resources.software.yaml")
+	_, resources, _ := strings.Cut(environmentProject, "\n---\n")
+	// Only a producer reached through an unprofiled consumer needs a lock.
+	resources = strings.Replace(resources, "kind: BuildMacPkg", "kind: BuildMacPkg\nprofiles: [build]", 1)
+	if err := os.WriteFile(filename, []byte(resources), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	setEnvironment(t, slices.Collect(maps.Keys(environmentValues))...)
+	opts.CheckLock = true
+	if err := ValidateProject(t.Context(), opts); err == nil || !strings.Contains(err.Error(), "lock: missing") {
+		t.Fatalf("accepted a missing producer lock: %v", err)
+	}
+	setEnvironment(t)
+	opts.Method = "update"
+	if _, err := Run(t.Context(), opts); err != nil {
+		t.Fatal(err)
+	}
+	setEnvironment(t, slices.Collect(maps.Keys(environmentValues))...)
+	if err := os.RemoveAll(filepath.Join(filepath.Dir(filename), "Vendor.app")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateProject(t.Context(), opts); err != nil {
+		t.Fatalf("read runtime input: %v", err)
+	}
+	producer, _, _ := strings.Cut(resources, "\n---\n")
+	if err := os.WriteFile(filename, []byte(producer), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateProject(t.Context(), opts); err != nil {
+		t.Fatalf("rejected retained lock: %v", err)
+	}
+	if err := os.WriteFile(filename, []byte(strings.Replace(producer, "name: vendor", "name: other", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateProject(t.Context(), opts); err == nil || !strings.Contains(err.Error(), "vendor") {
+		t.Fatalf("accepted orphan lock: %v", err)
 	}
 }

@@ -20,6 +20,7 @@ import (
 
 	"github.com/woodleighschool/stemma/internal/diskimage"
 	"github.com/woodleighschool/stemma/internal/lock"
+	"github.com/woodleighschool/stemma/internal/munki"
 	"github.com/woodleighschool/stemma/internal/testutil/testarchive"
 	"github.com/woodleighschool/stemma/internal/testutil/testevidence"
 	"github.com/woodleighschool/stemma/internal/testutil/testproject"
@@ -736,13 +737,6 @@ func TestUpdateReportsOnlySavedInputs(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			options := Options{ConfigPath: filename, CacheDir: t.TempDir(), Method: "update"}
-			options.Started = func(Selection) {
-				if partial {
-					if err := os.MkdirAll(filepath.Join(root, "stemma.lock", "MacSoftware", "b.yaml"), 0o755); err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
 			var streamed []ResourceReport
 			options.ResourceDone = func(item ResourceReport) error {
 				streamed = append(streamed, item)
@@ -751,9 +745,20 @@ func TestUpdateReportsOnlySavedInputs(t *testing.T) {
 					if err != nil || !bytes.Contains(data, []byte(item.Inputs[0].After.Content.SHA256)) {
 						t.Fatalf("success preceded persistence: %s, %v", data, err)
 					}
-					if item.Name == "a" {
-						if _, err := os.Stat(filepath.Join(root, "stemma.lock", "MacSoftware", "b.yaml")); !partial && !os.IsNotExist(err) {
-							t.Fatalf("later resource saved before first result streamed: %v", err)
+					// Whichever transfer finishes first, it must be the only
+					// durable result when the writer fails or cancels the run.
+					for _, name := range []string{"a", "b", "c"} {
+						if name == item.Name {
+							continue
+						}
+						path := filepath.Join(root, "stemma.lock", "MacSoftware", name+".yaml")
+						if _, err := os.Stat(path); !os.IsNotExist(err) {
+							t.Fatalf("saved %s before reporting %s: %v", name, item.Name, err)
+						}
+						if partial {
+							if err := os.Mkdir(path, 0o755); err != nil {
+								t.Fatal(err)
+							}
 						}
 					}
 				}
@@ -764,7 +769,7 @@ func TestUpdateReportsOnlySavedInputs(t *testing.T) {
 			}
 			report, err := Run(ctx, options)
 			if partial {
-				if err == nil || report.Summary.Changed != 1 || report.Summary.Failed != 1 || report.Summary.NotReached != 1 || len(streamed) != 2 || len(report.Resources[1].Inputs) != 0 {
+				if err == nil || report.Summary.Changed != 1 || report.Summary.Failed != 1 || report.Summary.NotReached != 1 || len(streamed) != 2 || streamed[1].Status != StatusFailed || len(streamed[1].Inputs) != 0 {
 					t.Fatalf("partial save: %+v, %v", report, err)
 				}
 			} else {
@@ -776,5 +781,328 @@ func TestUpdateReportsOnlySavedInputs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPublicationReportsWithholdSecretsBeforeStreaming(t *testing.T) {
+	const current, previous = "new-credential", "old-credential"
+	t.Setenv("STEMMA_TEST_DESCRIPTION", current)
+	filename := filepath.Join(t.TempDir(), "stemma.yaml")
+	project := strings.Replace(policyProject, "description: original", "description: '{{ env.STEMMA_TEST_DESCRIPTION }}'", 1)
+	testproject.Write(t, filename, project)
+	for _, method := range []string{"prepare", "plan", "apply"} {
+		t.Run(method, func(t *testing.T) {
+			var received bool
+			handler := func(_ context.Context, req plugin.ReconcileRequest[json.RawMessage]) (plugin.ReconcileResponse, error) {
+				if req.Identity.Destination == "first" && req.Prepared {
+					received = bytes.Contains(req.Metadata, []byte(current))
+				}
+				response := plugin.ReconcileResponse{Metadata: req.Metadata}
+				if req.Method == "validate" {
+					return response, nil
+				}
+				response.Fields = []plugin.FieldChange{
+					{Field: "pkginfo.installcheck_script", Before: json.RawMessage(`"echo old-credential"`), After: json.RawMessage(`"exit 1"`)},
+					{Field: "detection", Before: json.RawMessage(`[{"type":"script","script":"echo old-credential"}]`)},
+					{Field: "pkginfo.installer_environment", Before: json.RawMessage(`{"TOKEN":"old-credential"}`), After: json.RawMessage(`{}`)},
+				}
+				if req.Identity.Destination == "first" {
+					response.Version, response.Previous = current, previous
+					response.Uploads = []plugin.Upload{{Name: "installer", Filename: current, Reason: previous}}
+					response.Removed = []string{previous}
+					response.Repairs = []string{current}
+					response.Origins = map[string]string{"pkginfo.description": current}
+					response.Fields = append(response.Fields, plugin.FieldChange{Field: "pkginfo.description", Before: json.RawMessage(`"old-credential"`), After: json.RawMessage(`"new-credential"`)})
+				}
+				return response, nil
+			}
+			check := func(value any) {
+				t.Helper()
+				data, err := json.Marshal(value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, private := range []string{current, previous, "#!/bin/sh", "exit 1"} {
+					if bytes.Contains(data, []byte(private)) {
+						t.Fatalf("%T contains a private value", value)
+					}
+				}
+				if method != "prepare" && !bytes.Contains(data, []byte("pkginfo.description")) {
+					t.Fatal("lost name of changed field")
+				}
+			}
+			var streamed int
+			report, err := Run(t.Context(), Options{
+				ConfigPath: filename, CacheDir: t.TempDir(), Method: method,
+				Handlers:     map[string]reconcileHandler{"munki": handler},
+				ResourceDone: func(resource ResourceReport) error { streamed++; check(resource); return nil },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if received != (method != "prepare") || streamed != 1 {
+				t.Fatalf("received secret = %v, streamed = %d", received, streamed)
+			}
+			check(report)
+		})
+	}
+}
+
+func TestPrivateDestinationFailureDoesNotEchoMetadata(t *testing.T) {
+	const secret = "private-in-a-plugin-error"
+	t.Setenv("STEMMA_TEST_DESCRIPTION", secret)
+	filename := filepath.Join(t.TempDir(), "stemma.yaml")
+	testproject.Write(t, filename, strings.Replace(policyProject, "description: original", "description: '{{ env.STEMMA_TEST_DESCRIPTION }}'", 1))
+	for _, failure := range []string{"validate", "plan", "apply"} {
+		t.Run(failure, func(t *testing.T) {
+			var logs bytes.Buffer
+			ctx := plugin.WithLogger(t.Context(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+			handler := func(ctx context.Context, req plugin.ReconcileRequest[json.RawMessage]) (plugin.ReconcileResponse, error) {
+				if req.Identity.Destination == "first" && req.Method == failure {
+					plugin.Logger(ctx).InfoContext(ctx, "Looking up label", "detail", secret)
+					return plugin.ReconcileResponse{}, fmt.Errorf("unknown label %q", secret)
+				}
+				return plugin.ReconcileResponse{Metadata: req.Metadata}, nil
+			}
+			method := failure
+			if failure == "validate" {
+				method = "plan"
+			}
+			report, err := Run(ctx, Options{ConfigPath: filename, CacheDir: t.TempDir(), Method: method, Handlers: map[string]reconcileHandler{"munki": handler}})
+			if err == nil {
+				t.Fatal("private failure succeeded")
+			}
+			data, marshalErr := json.Marshal(report)
+			if marshalErr != nil {
+				t.Fatal(marshalErr)
+			}
+			if strings.Contains(logs.String()+err.Error()+string(data), secret) {
+				t.Fatal("environment value escaped through a destination diagnostic")
+			}
+			if !strings.Contains(err.Error(), "first") || !strings.Contains(err.Error(), "withheld") {
+				t.Errorf("missing failure context: %v", err)
+			}
+		})
+	}
+}
+
+func TestRetentionSeesSelectedDeclarationsBeforeDependentsRun(t *testing.T) {
+	t.Setenv("STEMMA_TEST_NOTE", "value-only-for-consumer")
+	parts := strings.Split(policyProject, "\n---\n")
+	resource := func(name string) string {
+		return "\n---\n" + strings.Replace(parts[1], "name: policy", "name: "+name, 1)
+	}
+	base := strings.Replace(resource("base"), "pkginfo:", "retention: {keep: 1}\n      pkginfo:", 1)
+	consumer := strings.Replace(resource("consumer"), "description: original", "description: '{{ env.STEMMA_TEST_NOTE }}'\n        requires: [{resource: {kind: MacSoftware, name: base}, version: '0.9'}]", 1)
+	filename := filepath.Join(t.TempDir(), "stemma.yaml")
+	testproject.Write(t, filename, parts[0]+base+consumer+resource("other"))
+	var checked bool
+	_, err := Run(t.Context(), Options{ConfigPath: filename, CacheDir: t.TempDir(), Method: "apply", Resources: []string{"base", "consumer"},
+		Handlers: map[string]reconcileHandler{"munki": func(_ context.Context, request plugin.ReconcileRequest[json.RawMessage]) (plugin.ReconcileResponse, error) {
+			if request.Method == "apply" && request.Identity.Resource.Name == "base" {
+				if request.Identity.Destination == "first" {
+					checked = true
+					payload, _ := json.Marshal(request.Pins)
+					data := string(payload)
+					if len(request.Peers) != 0 || len(request.Pins) != 1 || !strings.Contains(data, `"version":"0.9"`) || strings.Contains(data, "description") || strings.Contains(data, "value-only-for-consumer") {
+						t.Errorf("unexpected retention declarations: %s", data)
+					}
+				} else if len(request.Peers) != 0 || len(request.Pins) != 0 {
+					t.Errorf("other connection: unexpected dependencies %v, %v", request.Peers, request.Pins)
+				}
+			}
+			return plugin.ReconcileResponse{}, nil
+		}}})
+	if err != nil || !checked {
+		t.Fatalf("retention reached=%v, %v", checked, err)
+	}
+}
+
+// With one worker the consumer is guaranteed to release its old pin first.
+// Planning still sees that pin remotely. An apply must not prune more merely
+// because it observed a write earlier in its own run.
+func TestRetentionDefersPinsReleasedByAnotherPublication(t *testing.T) {
+	parts := strings.Split(policyProject, "\n---\n")
+	resource := func(name string) string {
+		return "\n---\n" + strings.Replace(parts[1], "name: policy", "name: "+name, 1)
+	}
+	consumer := strings.Replace(resource("a-consumer"), "pkginfo:", "pkginfo:\n        requires: []", 1)
+	base := strings.Replace(resource("z-base"), "pkginfo:", "retention: {keep: 1}\n      pkginfo:\n        requires: [{resource: {kind: MacSoftware, name: a-consumer}}]", 1)
+	filename := filepath.Join(t.TempDir(), "stemma.yaml")
+	testproject.Write(t, filename, parts[0]+consumer+base)
+	var released, checked bool
+	_, err := Run(t.Context(), Options{
+		ConfigPath: filename, CacheDir: t.TempDir(), Method: "apply", Jobs: 1,
+		Handlers: map[string]reconcileHandler{"munki": func(_ context.Context, request plugin.ReconcileRequest[json.RawMessage]) (plugin.ReconcileResponse, error) {
+			if request.Method == "apply" && request.Identity.Destination == "first" {
+				if request.Identity.Resource.Name == "a-consumer" {
+					released = true
+					return plugin.ReconcileResponse{Fields: []plugin.FieldChange{
+						{Field: "pkginfo.requires", Before: json.RawMessage(`["z-base--0.8"]`), After: json.RawMessage(`[]`)},
+						{Field: "pkginfo.installcheck_script", Before: json.RawMessage(`"private historical script"`)},
+					}}, nil
+				}
+				checked = true
+				forward := string(request.Peers["stemma/v1alpha1/MacSoftware/a-consumer"])
+				if !strings.Contains(forward, `"requires":[]`) || strings.Contains(forward, "z-base--0.8") {
+					t.Errorf("forward metadata: %s", forward)
+				}
+				payload, _ := json.Marshal(request.Pins)
+				data := string(payload)
+				if !released || !strings.Contains(data, "z-base--0.8") || strings.Contains(data, "script") {
+					t.Errorf("need the previous pin and no script, released=%v metadata=%s", released, data)
+				}
+			}
+			return plugin.ReconcileResponse{}, nil
+		}},
+	})
+	if err != nil || !checked {
+		t.Fatalf("retention reached=%v, %v", checked, err)
+	}
+}
+
+func TestRetentionResolvesPinsThroughAnUnselectedNativeAlias(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "stemma.yaml")
+	parts := strings.Split(policyProject, "\n---\n")
+	item := func(name, metadata string) string {
+		data := strings.Replace(parts[1], "name: policy", "name: "+name, 1)
+		return "\n---\n" + strings.Replace(data, "description: original", metadata, 1)
+	}
+	base := strings.Replace(item("base", "name: Native"), "pkginfo:", "retention: {keep: 1}\n      pkginfo:", 1)
+	cache := t.TempDir()
+	run := func(method string, want int, names ...string) {
+		t.Helper()
+		report, err := Run(t.Context(), Options{ConfigPath: filename, CacheDir: cache, Method: method, Resources: names, Jobs: 1})
+		if err != nil || report.Summary.Removed != want {
+			t.Fatalf("%s %v: removed %d, want %d: %v", method, names, report.Summary.Removed, want, err)
+		}
+	}
+	testproject.Write(t, filename, parts[0]+base)
+	run("apply", 0, "base")
+	base = strings.Replace(base, "version: '1'", "version: '2'", 1)
+	alias := item("alias", "name: Native")
+	consumer := item("consumer", "requires: [{resource: {kind: MacSoftware, name: alias}, version: '1'}]")
+	testproject.Write(t, filename, parts[0]+base+alias+consumer)
+	run("plan", 0, "base", "consumer")
+	run("apply", 0, "base", "consumer")
+	testproject.Write(t, filename, parts[0]+base+alias+item("consumer", "requires: []"))
+	run("apply", 0, "consumer")
+	run("plan", 1, "base")
+	run("apply", 1, "base")
+	run("apply", 0, "base")
+}
+
+func TestRetentionProtectsDependenciesAcrossRepositoryAliases(t *testing.T) {
+	for _, path := range []string{"first", "./first"} {
+		t.Run(path, func(t *testing.T) {
+			root := t.TempDir()
+			filename := filepath.Join(root, "stemma.yaml")
+			header := strings.Replace(strings.Split(policyProject, "\n---\n")[0], "path: second", "path: "+path, 1)
+			software := func(name, destination, version, links string) string {
+				return fmt.Sprintf(`
+---
+apiVersion: stemma/v1alpha1
+kind: MacSoftware
+metadata: {name: %s}
+spec:
+  destinations:
+    %s:
+      retention: {keep: 1}
+      pkginfo:
+        installer_type: nopkg
+        version: '%s'
+        requires: %s
+        installcheck_script: 'exit 1'
+`, name, destination, version, links)
+			}
+			options := Options{ConfigPath: filename, CacheDir: t.TempDir(), Jobs: 1}
+			run := func(method string) {
+				t.Helper()
+				options.Method = method
+				report, err := Run(t.Context(), options)
+				if err != nil || report.Summary.Removed != 0 {
+					t.Fatalf("%s removed %d: %v", method, report.Summary.Removed, err)
+				}
+			}
+			testproject.Write(t, filename, header+software("editor", "first", "1", "[]"))
+			run("apply")
+			testproject.Write(t, filename, header+software("editor", "first", "2", "[]")+software("viewer", "second", "1", "[editor--1]"))
+			run("plan")
+			run("apply")
+			run("apply")
+		})
+	}
+}
+
+func TestWoodstarPinsFollowTheServerAndTheReferringAlias(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "stemma.yaml")
+	testproject.Write(t, filename, `apiVersion: stemma/v1alpha1
+kind: Project
+metadata: {name: aliases}
+spec:
+  imports: ['*.software.yaml']
+  destinations:
+    one:
+      operation: woodstar
+      config: {url: 'https://example.invalid', api_key: first}
+    two:
+      operation: woodstar
+      config: {url: 'https://EXAMPLE.invalid:443/', api_key: second}
+    unrelated:
+      operation: woodstar
+      config: {url: 'https://other.invalid', api_key: third}
+---
+apiVersion: stemma/v1alpha1
+kind: MacSoftware
+metadata: {name: editor}
+spec:
+  destinations:
+    one:
+      retention: {keep: 1}
+      pkginfo: {name: Editor--Beta, installer_type: nopkg, version: '2'}
+---
+apiVersion: stemma/v1alpha1
+kind: MacSoftware
+metadata: {name: alias}
+spec:
+  destinations:
+    one:
+      pkginfo: {name: Editor, installer_type: nopkg, version: '1'}
+    two:
+      pkginfo: {name: Editor--Beta, installer_type: nopkg, version: '1'}
+---
+apiVersion: stemma/v1alpha1
+kind: MacSoftware
+metadata: {name: viewer}
+spec:
+  destinations:
+    one:
+      pkginfo:
+        installer_type: nopkg
+        version: '1'
+        requires: [{resource: {kind: MacSoftware, name: alias}, version: '3'}]
+    two:
+      pkginfo:
+        installer_type: nopkg
+        version: '1'
+        requires: [{resource: {kind: MacSoftware, name: alias}, version: '1'}]
+    unrelated:
+      pkginfo: {installer_type: nopkg, version: '1', requires: [unrelated--1]}
+`)
+	var checked bool
+	_, err := Run(t.Context(), Options{ConfigPath: filename, CacheDir: t.TempDir(), Method: "plan", Resources: []string{"editor", "viewer"}, Jobs: 1,
+		Handlers: map[string]reconcileHandler{"woodstar": func(_ context.Context, req plugin.ReconcileRequest[json.RawMessage]) (plugin.ReconcileResponse, error) {
+			if req.Method == "plan" && req.Identity.Resource.Name == "editor" {
+				checked = true
+				names, known := munki.PendingReferences(req.Pins)
+				if !known || len(names) != 2 || !names["Editor--3"] || !names["Editor--Beta--1"] {
+					t.Errorf("alias-specific pins: %v, resolved %v", names, known)
+				}
+			}
+			return plugin.ReconcileResponse{}, nil
+		}},
+	})
+	if err != nil || !checked {
+		t.Fatalf("editor plan reached=%v: %v", checked, err)
 	}
 }

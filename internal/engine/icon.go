@@ -18,6 +18,7 @@ import (
 	"github.com/woodleighschool/stemma/internal/macsoftware"
 	"github.com/woodleighschool/stemma/internal/windowssoftware"
 	"github.com/woodleighschool/stemma/plugin"
+	"golang.org/x/sync/errgroup"
 )
 
 // IconOptions configures the icon method, which extracts the artwork prepared
@@ -34,28 +35,47 @@ type IconOptions struct {
 	From string
 }
 
-// verifyIcons rejects declared assets that are missing or invalid before any
-// input is acquired, since publication sends exactly those bytes.
-func verifyIcons(root string, plans map[string]resourcePlan, keys []string) error {
+// loadIcons checks each asset once before acquisition. Publication retains the
+// validated bytes in the run's store so every destination gets the same file.
+func loadIcons(ctx context.Context, root string, plans map[string]resourcePlan, keys []string, store *cas.Store, jobs int) (map[string]*Prepared, error) {
+	if jobs <= 0 {
+		jobs = 2
+	}
+	group, work := errgroup.WithContext(ctx)
+	group.SetLimit(min(jobs, len(keys)))
+	icons := make(map[string]*Prepared)
 	for _, key := range keys {
 		name := plans[key].Icon
-		if name == "" {
+		if name == "" || icons[name] != nil {
 			continue
 		}
-		if _, err := icon.Read(root, name); err != nil {
+		if work.Err() != nil {
+			break
+		}
+		asset := new(Prepared)
+		icons[name] = asset
+		group.Go(func() error {
+			input, err := iconInput(work, store, root, name)
 			if errors.Is(err, icon.ErrMissing) {
 				return fmt.Errorf("resource %s: %w; run stemma icon %s to create it or commit the file", key, err, key)
 			}
-			return fmt.Errorf("resource %s: %w", key, err)
-		}
+			if err != nil {
+				return fmt.Errorf("resource %s: %w", key, err)
+			}
+			*asset = input
+			return nil
+		})
 	}
-	return nil
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+	return icons, ctx.Err()
 }
 
 // iconInput records the declared asset independently of a destination's lease.
 func iconInput(ctx context.Context, store *cas.Store, root, name string) (Prepared, error) {
 	data, err := icon.Read(root, name)
-	if err != nil {
+	if err != nil || store == nil {
 		return Prepared{}, err
 	}
 	digest := sha256.Sum256(data)

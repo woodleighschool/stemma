@@ -999,7 +999,7 @@
           "description": "Destination-specific connection configuration. Reference credential environment variables instead of embedding secrets."
         },
         "operation": {
-          "description": "Registered destination operation, such as munki, intune or jamf. Executable plugins register their own operation names.",
+          "description": "Registered destination operation, such as munki, woodstar, intune or jamf.",
           "type": "string"
         }
       },
@@ -1894,6 +1894,9 @@
                       },
                       {
                         "$ref": "https://stemma.invalid/editor/munki/metadata"
+                      },
+                      {
+                        "$ref": "https://stemma.invalid/editor/woodstar/metadata"
                       }
                     ]
                   },
@@ -2379,6 +2382,9 @@
                           },
                           {
                             "$ref": "https://stemma.invalid/editor/munki/metadata"
+                          },
+                          {
+                            "$ref": "https://stemma.invalid/editor/woodstar/metadata"
                           }
                         ]
                       },
@@ -3010,6 +3016,49 @@
       },
       "required": [
         "path"
+      ],
+      "type": "object"
+    },
+    "OperationConfig_woodstar": {
+      "$id": "https://stemma.invalid/editor/woodstar/config",
+      "additionalProperties": false,
+      "properties": {
+        "api_key": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+              "type": "string"
+            }
+          ],
+          "description": "API key with software and package management access. Supply it through an environment reference.",
+          "writeOnly": true
+        },
+        "url": {
+          "anyOf": [
+            {
+              "pattern": "^https://",
+              "type": "string"
+            },
+            {
+              "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+              "type": "string"
+            }
+          ],
+          "description": "HTTPS origin of the administrative API, without a path, query or credentials."
+        }
+      },
+      "propertyNames": {
+        "not": {
+          "pattern": "\\{\\{"
+        }
+      },
+      "required": [
+        "url",
+        "api_key"
       ],
       "type": "object"
     },
@@ -7845,7 +7894,8 @@
                 "name": {
                   "anyOf": [
                     {
-                      "type": "string"
+                      "type": "string",
+                      "x-stemma-identity": true
                     },
                     {
                       "pattern": "\\{\\{[\\s\\S]+\\}\\}",
@@ -8106,7 +8156,8 @@
                                         "pattern": "\\{\\{[\\s\\S]+\\}\\}",
                                         "type": "string"
                                       }
-                                    ]
+                                    ],
+                                    "description": "Package version to reference instead of the software title."
                                   }
                                 },
                                 "propertyNames": {
@@ -8127,14 +8178,15 @@
                           }
                         ]
                       },
-                      "type": "array"
+                      "type": "array",
+                      "x-stemma-pin": true
                     },
                     {
                       "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
                       "type": "string"
                     }
                   ],
-                  "description": "Complete list of Munki item dependencies. Entries are native item names, optionally with version requirements; [] clears the list."
+                  "description": "Munki names or catalog resource references. An empty list clears the field."
                 },
                 "supported_architectures": {
                   "anyOf": [
@@ -8313,7 +8365,8 @@
                                         "pattern": "\\{\\{[\\s\\S]+\\}\\}",
                                         "type": "string"
                                       }
-                                    ]
+                                    ],
+                                    "description": "Package version to reference instead of the software title."
                                   }
                                 },
                                 "propertyNames": {
@@ -8334,14 +8387,15 @@
                           }
                         ]
                       },
-                      "type": "array"
+                      "type": "array",
+                      "x-stemma-pin": true
                     },
                     {
                       "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
                       "type": "string"
                     }
                   ],
-                  "description": "Complete list of Munki items this item updates. Entries are native item names, optionally with version requirements; [] clears the list."
+                  "description": "Munki names or catalog resource references. An empty list clears the field."
                 },
                 "version": {
                   "anyOf": [
@@ -8414,6 +8468,1856 @@
             }
           ],
           "description": "Keep the current item and newest other versions. Exact version references are protected; bare references protect older items with different catalogs or installation constraints."
+        }
+      },
+      "propertyNames": {
+        "not": {
+          "pattern": "\\{\\{"
+        }
+      },
+      "type": "object"
+    },
+    "OperationMetadata_woodstar": {
+      "$id": "https://stemma.invalid/editor/woodstar/metadata",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "inputs": {
+          "additionalProperties": {
+            "description": "Named output from this resource. Defaults to installer.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+            "type": "string"
+          },
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+          },
+          "type": "object"
+        },
+        "installer": {
+          "description": "Named output from this resource. Defaults to installer.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "type": "string"
+        },
+        "pkginfo": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "OnDemand": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Allow repeated optional installation even when the item is already installed."
+                },
+                "RestartAction": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Munki restart or logout requirement after installation. None declares that there is none.",
+                          "enum": [
+                            "None",
+                            "RequireLogout",
+                            "RecommendRestart",
+                            "RequireRestart",
+                            "RequireShutdown"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Munki restart or logout requirement after installation. None declares that there is none."
+                },
+                "RestartActionForUninstall": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Munki restart or logout requirement after removal. Munki uses RestartAction when this is absent.",
+                          "enum": [
+                            "None",
+                            "RequireLogout",
+                            "RecommendRestart",
+                            "RequireRestart",
+                            "RequireShutdown"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Munki restart or logout requirement after removal. Munki uses RestartAction when this is absent."
+                },
+                "apple_item": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "autoremove": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Remove installed software when no applicable manifest requests it."
+                },
+                "blocking_applications": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Applications that block installation or removal while they run. Munki uses the applications in installs when this and blocking_applications_with_launch_args are absent; an empty list blocks nothing."
+                },
+                "blocking_applications_manual_quit_only": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Require the user to quit blocking applications instead of offering an assisted quit."
+                },
+                "blocking_applications_quit_script": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Script Managed Software Center runs as the console user to quit blocking applications. Never executed by Stemma.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Script Managed Software Center runs as the console user to quit blocking applications. Never executed by Stemma."
+                },
+                "blocking_applications_with_launch_args": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "type": "array"
+                          },
+                          {
+                            "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "propertyNames": {
+                        "not": {
+                          "pattern": "\\{\\{"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Further blocking applications by name or executable path, each with the arguments Managed Software Center passes when it reopens the application after an assisted quit."
+                },
+                "category": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Managed Software Center category. Null clears the category.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Managed Software Center category. Null clears the category."
+                },
+                "custom_action_labels": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "install": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "installed": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "installing": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "remove": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "removing": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "update": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      "propertyNames": {
+                        "not": {
+                          "pattern": "\\{\\{"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Managed Software Center button and progress labels for this item. Absent labels use the defaults."
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Application description. Omission preserves the remote value; null clears it.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Application description. Omission preserves the remote value; null clears it."
+                },
+                "developer": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Software publisher display name. Null clears the publisher.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Software publisher display name. Null clears the publisher."
+                },
+                "display_name": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Optional display title. Omission preserves the remote title; null clears it.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Optional display title. Omission preserves the remote title; null clears it."
+                },
+                "download_on_low_data": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "auto",
+                        "always",
+                        "never"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Whether to download on a low-data connection: always or never; auto follows the client's MaxSizeOverLowDataConnection threshold."
+                },
+                "force_install_after_date": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "installable_condition": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Munki predicate controlling installation eligibility.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Munki predicate controlling installation eligibility."
+                },
+                "installcheck_script": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Deployment-time installation check script. Never executed by Stemma.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Deployment-time installation check script. Never executed by Stemma."
+                },
+                "installed_size": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Installed size in KiB; independent of downloaded installer size."
+                },
+                "installer_choices_xml": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "$schema": "https://json-schema.org/draft/2020-12/schema",
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "attributeSetting": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "choiceAttribute": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "choiceIdentifier": {
+                                "anyOf": [
+                                  {
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            },
+                            "propertyNames": {
+                              "not": {
+                                "pattern": "\\{\\{"
+                              }
+                            },
+                            "required": [
+                              "choiceIdentifier"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "installer_environment": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "propertyNames": {
+                        "not": {
+                          "pattern": "\\{\\{"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "installer_item_hash": {
+                  "anyOf": [
+                    {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "installer_type": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "pkg",
+                        "copy_from_dmg",
+                        "nopkg"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Preserve a vendor PKG, select items in an existing DMG, or publish a script-only item. PKG is inferred only from a .pkg payload."
+                },
+                "installs": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "CFBundleIdentifier": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "CFBundleName": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "CFBundleShortVersionString": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "CFBundleVersion": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "installer_item_location": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "md5checksum": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "minimum_update_version": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "minosversion": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "path": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "type": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "version_comparison_key": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "propertyNames": {
+                                  "not": {
+                                    "pattern": "\\{\\{"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": true,
+                                "propertyNames": {
+                                  "not": {
+                                    "pattern": "\\{\\{"
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          {
+                            "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Complete native detection list using application or bundle or plist or file entries. An item can instead be an inspected application, written as an expression such as {{ facts.name }}, which is detected at its installed path by its bundle identifier and version."
+                },
+                "items_to_copy": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "destination_item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "destination_path": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "group": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "mode": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "source_item": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "user": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            },
+                            "propertyNames": {
+                              "not": {
+                                "pattern": "\\{\\{"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Payload selections and destination paths for copy_from_dmg."
+                },
+                "maximum_os_version": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Highest macOS version eligible for this package.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Highest macOS version eligible for this package."
+                },
+                "minimum_munki_version": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Lowest Munki client version eligible for this package.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Lowest Munki client version eligible for this package."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "x-stemma-identity": true
+                    },
+                    {
+                      "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Stable native Munki name. Defaults to the software name when creating a package."
+                },
+                "notes": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Administrator notes retained in pkginfo.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Administrator notes retained in pkginfo."
+                },
+                "package_path": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Relative package path within the original installer image.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Relative package path within the original installer image."
+                },
+                "postinstall_script": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Deployment-time script after installation. Never executed by Stemma.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Deployment-time script after installation. Never executed by Stemma."
+                },
+                "postuninstall_script": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Deployment-time script after removal. Never executed by Stemma.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Deployment-time script after removal. Never executed by Stemma."
+                },
+                "precache": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Cache the installer before it is requested for installation."
+                },
+                "preinstall_alert": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "$schema": "https://json-schema.org/draft/2020-12/schema",
+                          "additionalProperties": false,
+                          "properties": {
+                            "alert_detail": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "alert_title": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "cancel_label": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "ok_label": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                  "type": "string"
+                                }
+                              ]
+                            }
+                          },
+                          "propertyNames": {
+                            "not": {
+                              "pattern": "\\{\\{"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "preinstall_script": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Deployment-time script before installation. Never executed by Stemma.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Deployment-time script before installation. Never executed by Stemma."
+                },
+                "preuninstall_alert": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "$schema": "https://json-schema.org/draft/2020-12/schema",
+                          "additionalProperties": false,
+                          "properties": {
+                            "alert_detail": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "alert_title": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "cancel_label": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "ok_label": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                  "type": "string"
+                                }
+                              ]
+                            }
+                          },
+                          "propertyNames": {
+                            "not": {
+                              "pattern": "\\{\\{"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "preuninstall_script": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Deployment-time script before removal. Never executed by Stemma.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Deployment-time script before removal. Never executed by Stemma."
+                },
+                "receipts": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "installed_size": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "name": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "optional": {
+                                "anyOf": [
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "packageid": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "version": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                    "type": "string"
+                                  }
+                                ]
+                              }
+                            },
+                            "propertyNames": {
+                              "not": {
+                                "pattern": "\\{\\{"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Complete Apple package receipt list used for detection and removal."
+                },
+                "requires": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "resource": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "apiVersion": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                                "type": "string"
+                                              }
+                                            ],
+                                            "default": "stemma/v1alpha1"
+                                          },
+                                          "kind": {
+                                            "anyOf": [
+                                              {
+                                                "minLength": 1,
+                                                "type": "string"
+                                              },
+                                              {
+                                                "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          },
+                                          "name": {
+                                            "anyOf": [
+                                              {
+                                                "minLength": 1,
+                                                "type": "string"
+                                              },
+                                              {
+                                                "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "propertyNames": {
+                                          "not": {
+                                            "pattern": "\\{\\{"
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "name"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "version": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                        "type": "string"
+                                      }
+                                    ],
+                                    "description": "Package version to reference instead of the software title."
+                                  }
+                                },
+                                "propertyNames": {
+                                  "not": {
+                                    "pattern": "\\{\\{"
+                                  }
+                                },
+                                "required": [
+                                  "resource"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          {
+                            "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "type": "array",
+                      "x-stemma-pin": true
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Munki names or catalog resource references. An empty list clears the field."
+                },
+                "supported_architectures": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Complete architecture list using arm64 or x86_64."
+                },
+                "unattended_install": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Permit installation without interaction. Explicit false disables it."
+                },
+                "unattended_uninstall": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Permit removal without interaction. Explicit false disables it."
+                },
+                "uninstall_method": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Supported native removal method; requires its corresponding receipts or copy entries or script.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Supported native removal method; requires its corresponding receipts or copy entries or script."
+                },
+                "uninstall_script": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Deployment-time removal script. Never executed by Stemma.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Deployment-time removal script. Never executed by Stemma."
+                },
+                "uninstallable": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Expose supported removal using uninstall_method."
+                },
+                "uninstallcheck_script": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Deployment-time removal check script. Never executed by Stemma.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Deployment-time removal check script. Never executed by Stemma."
+                },
+                "update_for": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "resource": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "apiVersion": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                                "type": "string"
+                                              }
+                                            ],
+                                            "default": "stemma/v1alpha1"
+                                          },
+                                          "kind": {
+                                            "anyOf": [
+                                              {
+                                                "minLength": 1,
+                                                "type": "string"
+                                              },
+                                              {
+                                                "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          },
+                                          "name": {
+                                            "anyOf": [
+                                              {
+                                                "minLength": 1,
+                                                "type": "string"
+                                              },
+                                              {
+                                                "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "propertyNames": {
+                                          "not": {
+                                            "pattern": "\\{\\{"
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "name"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "version": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                        "type": "string"
+                                      }
+                                    ],
+                                    "description": "Package version to reference instead of the software title."
+                                  }
+                                },
+                                "propertyNames": {
+                                  "not": {
+                                    "pattern": "\\{\\{"
+                                  }
+                                },
+                                "required": [
+                                  "resource"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          {
+                            "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "type": "array",
+                      "x-stemma-pin": true
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Munki names or catalog resource references. An empty list clears the field."
+                },
+                "version": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Explicit native content version. Omit to derive a version from the inspected artifact."
+                },
+                "version_script": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "description": "Deployment-time installed-version script. Never executed by Stemma.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Deployment-time installed-version script. Never executed by Stemma."
+                }
+              },
+              "propertyNames": {
+                "not": {
+                  "pattern": "\\{\\{"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+              "type": "string"
+            }
+          ],
+          "description": "Native Munki pkginfo imported into software and packages. Only supported writable fields are accepted."
+        },
+        "retention": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "keep": {
+                  "anyOf": [
+                    {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Number of versions to retain, including the current publication. Keeps the current version and the N-1 newest others; versions protected by native references also remain."
+                }
+              },
+              "propertyNames": {
+                "not": {
+                  "pattern": "\\{\\{"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+              "type": "string"
+            }
+          ],
+          "description": "Prune older versions of this software after publication. Referenced packages remain protected."
+        },
+        "targets": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "exclude": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "label_name": {
+                                "anyOf": [
+                                  {
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                    "type": "string"
+                                  }
+                                ],
+                                "description": "Exact name of a regular label whose hosts are left out. Built-in labels cannot be excluded."
+                              }
+                            },
+                            "propertyNames": {
+                              "not": {
+                                "pattern": "\\{\\{"
+                              }
+                            },
+                            "required": [
+                              "label_name"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Labels whose hosts are excluded from this software. An empty list removes all exclusions."
+                },
+                "include": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "actions": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "anyOf": [
+                                        {
+                                          "enum": [
+                                            "managed_installs",
+                                            "managed_uninstalls",
+                                            "managed_updates",
+                                            "optional_installs",
+                                            "optional_uninstalls",
+                                            "featured_items",
+                                            "default_installs"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        {
+                                          "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                          "type": "string"
+                                        }
+                                      ]
+                                    },
+                                    "minItems": 1,
+                                    "type": "array"
+                                  },
+                                  {
+                                    "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                                    "type": "string"
+                                  }
+                                ],
+                                "description": "Munki manifest sections the software joins for those hosts."
+                              },
+                              "label_name": {
+                                "anyOf": [
+                                  {
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "\\{\\{[\\s\\S]+\\}\\}",
+                                    "type": "string"
+                                  }
+                                ],
+                                "description": "Exact name of the label whose hosts receive the actions."
+                              }
+                            },
+                            "propertyNames": {
+                              "not": {
+                                "pattern": "\\{\\{"
+                              }
+                            },
+                            "required": [
+                              "label_name",
+                              "actions"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Labels whose hosts receive these Munki actions. Each assignment follows the latest package."
+                }
+              },
+              "propertyNames": {
+                "not": {
+                  "pattern": "\\{\\{"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "pattern": "^\\{\\{[\\s\\S]+\\}\\}$",
+              "type": "string"
+            }
+          ],
+          "description": "Assign software to labels by exact name. Omitted lists remain unchanged; empty lists clear their assignments."
         }
       },
       "propertyNames": {
@@ -9321,6 +11225,24 @@
                   "config"
                 ],
                 "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "$ref": "https://stemma.invalid/editor/woodstar/config",
+                    "description": "Connection settings for this destination. Credentials may reference environment variables."
+                  },
+                  "operation": {
+                    "const": "woodstar",
+                    "description": "Registered destination operation."
+                  }
+                },
+                "required": [
+                  "operation",
+                  "config"
+                ],
+                "type": "object"
               }
             ]
           },
@@ -9489,6 +11411,9 @@
                       },
                       {
                         "$ref": "https://stemma.invalid/editor/munki/metadata"
+                      },
+                      {
+                        "$ref": "https://stemma.invalid/editor/woodstar/metadata"
                       }
                     ]
                   },
@@ -9857,6 +11782,9 @@
                           },
                           {
                             "$ref": "https://stemma.invalid/editor/munki/metadata"
+                          },
+                          {
+                            "$ref": "https://stemma.invalid/editor/woodstar/metadata"
                           }
                         ]
                       },

@@ -97,18 +97,19 @@ func TestPeerMetadataUsesPreparedDestinationOutputAndNativeSchema(t *testing.T) 
 	}}}}
 	peers := map[string]json.RawMessage{peer: nil}
 	schema := json.RawMessage(`{"type":"object","additionalProperties":false,"required":["name","enabled"],"properties":{"name":{"type":"string"},"enabled":{"type":"boolean"}}}`)
-	resolved, err := resolvePeerMetadata(t.Context(), nil, plans, "repo", peers, prepared, schema)
+	ops := new(operations)
+	resolved, err := ops.resolvePeerMetadata(t.Context(), nil, plans, "repo", peers, prepared, schema)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(resolved[peer]) != `{"enabled":true,"name":"Prepared Peer"}` {
 		t.Fatalf("peer expressions were not resolved from the selected output: %s", resolved[peer])
 	}
-	if _, err := resolvePeerMetadata(t.Context(), nil, plans, "repo", peers, nil, schema); err == nil || !strings.Contains(err.Error(), "requires preparation") {
+	if _, err := ops.resolvePeerMetadata(t.Context(), nil, plans, "repo", peers, nil, schema); err == nil || !strings.Contains(err.Error(), "requires preparation") {
 		t.Fatalf("unprepared peer's facts were accepted: %v", err)
 	}
 	plans[peer].Destinations["repo"]["enabled"] = "{{ 'yes' }}"
-	if _, err := resolvePeerMetadata(t.Context(), nil, plans, "repo", peers, prepared, schema); err == nil {
+	if _, err := ops.resolvePeerMetadata(t.Context(), nil, plans, "repo", peers, prepared, schema); err == nil {
 		t.Fatal("resolved peer bypassed its native schema")
 	}
 }
@@ -158,6 +159,23 @@ func TestDestinationPreflightResolvesUnselectedPeersBeforeProviderValidation(t *
 	}
 	if calls != 0 {
 		t.Fatal("provider was called before selected peer facts were available")
+	}
+}
+
+func TestDeclarationCannotRelaxResolvedValidation(t *testing.T) {
+	const schema = `{"type":"object","properties":{"enabled":{"type":"boolean"}}}`
+	expression := json.RawMessage(`{"enabled":"{{ env.ENABLED }}"}`)
+	ops := new(operations)
+	for range 2 {
+		if err := ops.validate(json.RawMessage(schema), expression, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := ops.validate(json.RawMessage(schema), expression, false); err == nil {
+			t.Fatal("resolver accepted an unevaluated expression in place of a boolean")
+		}
+		if err := ops.validate(json.RawMessage(schema), json.RawMessage(`{"enabled":false}`), false); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
