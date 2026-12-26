@@ -173,17 +173,17 @@ detection:
 
 Use a real vendor key. The managed version is the setup MSI's ProductVersion, or
 the version the source reports for its own installer. When the installed product
-uses another version scheme, `version_file` takes the version the MSI's File table
-records for one versioned file it installs:
+uses another version scheme, [select a file in the MSI's File table](windows-software.md#select-the-managed-version)
+whose version matches the file Intune will check on disk.
 
 ```yaml
-version_file: Zoom.exe
+version_file: Client.exe
 destinations:
   intune:
     detection:
       - type: file
-        path: 'C:\Program Files\Zoom\bin'
-        name: Zoom.exe
+        path: 'C:\Program Files\Example'
+        name: Client.exe
         property: version
 ```
 

@@ -82,13 +82,16 @@ a different version, `version_file` selects one versioned file from the setup
 MSI's File table:
 
 ```yaml
-version_file: Zoom.exe
+version_file: Client.exe
 ```
 
-This changes the managed version while keeping the MSI's ProductVersion in its
-inspection facts. `version_file` requires an MSI setup file. Other installers can
-retain a version supplied with their source artifact; selecting a different entry
-point clears that source version.
+An executable packed inside a nested archive may have no File table entry.
+Check the selected file's version against the installed product. The inspection
+facts retain the MSI's ProductVersion.
+
+`version_file` requires an MSI setup file. Other installers can retain a version
+supplied with their source artifact. Selecting a different entry point clears that
+source version.
 
 Installation commands and installed-product detection are destination settings.
 See [Intune detection](intune-windows.md#choose-installed-product-evidence) for how
