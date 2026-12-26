@@ -12,6 +12,19 @@ import (
 	"github.com/woodleighschool/stemma/plugin"
 )
 
+func TestPlanComparesScriptTextAcrossJSONEncoders(t *testing.T) {
+	const field = "installcheck_script"
+	observed := api.Fields{field: json.RawMessage(`"test -f /tmp/ready && echo ready > /dev/null\n"`)}
+	desired := api.Fields{field: raw("test -f /tmp/ready && echo ready > /dev/null\n")}
+	if changes := changedFields(desired, observed, desired); len(changes) != 0 {
+		t.Errorf("JSON escaping proposed a script update: %v", changes)
+	}
+	desired[field] = raw("test -f /tmp/ready && echo ready > /dev/null")
+	if changes := changedFields(desired, observed, desired); !slices.Equal(changes, []string{field}) {
+		t.Errorf("a real change to the script disappeared: %v", changes)
+	}
+}
+
 func TestPlanRejectsPaddedArtifactFilename(t *testing.T) {
 	declared := metadata{name: "Example", version: "1.0", installer: plugin.Artifact{Filename: " Example.pkg", Version: "1.0", Size: 1, SHA256: strings.Repeat("a", 64)}}
 	if err := json.Unmarshal(json.RawMessage(`{"version":"1.0","installer_type":"pkg"}`), &declared.pkg); err != nil {

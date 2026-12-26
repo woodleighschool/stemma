@@ -189,7 +189,7 @@ func packagePatch(pkg *api.Package) api.Fields {
 }
 
 // Woodstar returns zero values for cleared scalars, and may omit empty lists.
-// Canonicalize JSON objects before comparing, without rounding identifiers.
+// Normalize key order and string escaping without rounding identifiers.
 func canonical(key string, value json.RawMessage) json.RawMessage {
 	if len(value) == 0 || string(value) == "null" {
 		switch key {
@@ -237,7 +237,7 @@ func canonical(key string, value json.RawMessage) json.RawMessage {
 			return raw(date.UTC().Truncate(time.Microsecond))
 		}
 	}
-	if value[0] == '[' || value[0] == '{' {
+	if value[0] == '[' || value[0] == '{' || value[0] == '"' {
 		var normalized any
 		decoder := json.NewDecoder(bytes.NewReader(value))
 		decoder.UseNumber()
