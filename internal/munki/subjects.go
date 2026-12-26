@@ -11,10 +11,10 @@ import (
 	"github.com/woodleighschool/stemma/plugin"
 )
 
-// resolveSubjects translates the inspected applications listed under installs
+// ResolveSubjects translates the inspected applications listed under installs
 // into native application items, as derivation does for the selected
 // application. Native items pass through unchanged.
-func resolveSubjects(data json.RawMessage) (json.RawMessage, error) {
+func ResolveSubjects(data json.RawMessage) (json.RawMessage, error) {
 	var pkginfo map[string]json.RawMessage
 	if err := json.Unmarshal(data, &pkginfo); err != nil {
 		return nil, err

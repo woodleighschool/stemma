@@ -2,17 +2,11 @@ package munki
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/json"
 	"fmt"
 
 	"github.com/woodleighschool/stemma/plugin"
 )
-
-type resourceRelationship struct {
-	Resource plugin.ResourceReference `json:"resource" jsonschema:"required"`
-	Version  string                   `json:"version,omitempty"`
-}
 
 // ResolveReferences translates explicit resource relationships into native
 // pkginfo strings. Strings supplied by the author pass through unchanged.
@@ -43,7 +37,7 @@ func ResolveReferences[C any](request plugin.ReconcileRequest[C]) (plugin.Reconc
 			if len(item) == 0 || item[0] != '{' {
 				continue
 			}
-			var link resourceRelationship
+			var link Relationship
 			decoder := json.NewDecoder(bytes.NewReader(item))
 			decoder.DisallowUnknownFields()
 			if err := decoder.Decode(&link); err != nil {
@@ -52,19 +46,10 @@ func ResolveReferences[C any](request plugin.ReconcileRequest[C]) (plugin.Reconc
 			if err := link.Resource.Validate(); err != nil {
 				return request, fmt.Errorf("%s: %w", field, err)
 			}
-			peer, exists := request.Peers[link.Resource.Key()]
-			if !exists {
-				return request, fmt.Errorf("%s: resource %s does not publish to this destination", field, link.Resource.Key())
+			name, err := ReferenceName(link.Resource, request.Peers)
+			if err != nil {
+				return request, fmt.Errorf("%s: %w", field, err)
 			}
-			var declared struct {
-				Pkginfo struct {
-					Name string `json:"name"`
-				} `json:"pkginfo"`
-			}
-			if err := json.Unmarshal(peer, &declared); err != nil {
-				return request, fmt.Errorf("%s resource %s: %w", field, link.Resource.Key(), err)
-			}
-			name := cmp.Or(declared.Pkginfo.Name, link.Resource.Name)
 			if link.Version != "" {
 				name += "--" + link.Version
 			}

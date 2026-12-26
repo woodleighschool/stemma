@@ -59,10 +59,7 @@ func Handle(ctx context.Context, request plugin.ReconcileRequest[Config]) (plugi
 	if err := request.Config.Validate(); err != nil {
 		return plugin.ReconcileResponse{}, err
 	}
-	root := request.Config.Path
-	if !filepath.IsAbs(root) && request.Root != "" {
-		root = filepath.Join(request.Root, root)
-	}
+	root := request.Config.Repository(request.Root)
 	if request.Method == "apply" {
 		if err := os.MkdirAll(root, 0o755); err != nil {
 			return plugin.ReconcileResponse{}, err
@@ -83,6 +80,14 @@ func Handle(ctx context.Context, request plugin.ReconcileRequest[Config]) (plugi
 // Config selects a local Munki repository.
 type Config struct {
 	Path string `json:"path" jsonschema:"minLength=1" jsonschema_description:"Repository directory, relative to the project root or absolute. Apply serializes writers and updates native catalogs."`
+}
+
+// Repository resolves the configured location relative to the project.
+func (config Config) Repository(project string) string {
+	if filepath.IsAbs(config.Path) || project == "" {
+		return config.Path
+	}
+	return filepath.Join(project, config.Path)
 }
 
 // Validate requires a repository location.
@@ -303,7 +308,11 @@ func reconcile(ctx context.Context, root string, request plugin.ReconcileRequest
 	if origins["pkginfo.icon_name"] != "input.icon" && !managedName && !managedHash {
 		name, _ := previous["icon_name"].(string)
 		if name != "" && filepath.IsLocal(name) {
-			if info, err := os.Stat(filepath.Join(root, "icons", filepath.FromSlash(name))); err == nil && info.Mode().IsRegular() {
+			filename, err := repositoryFile(root, "icons", name)
+			if err != nil {
+				return response, err
+			}
+			if info, err := os.Stat(filename); err == nil && info.Mode().IsRegular() {
 				managed["icon_name"], managed["icon_hash"] = name, previous["icon_hash"]
 				origins["pkginfo.icon_name"], origins["pkginfo.icon_hash"] = "retained", "retained"
 			} else if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -332,7 +341,11 @@ func reconcile(ctx context.Context, root string, request plugin.ReconcileRequest
 	} else {
 		extension := filepath.Ext(request.Artifact.Filename)
 		input.InstallerLocation, err = freeName(filepath.Join(root, "pkgs"), strings.TrimSuffix(request.Artifact.Filename, extension), extension, func(name string) (bool, error) {
-			difference, err := fileDifference(ctx, filepath.Join(root, "pkgs", name), request.Artifact)
+			filename, err := repositoryFile(root, "pkgs", name)
+			if err != nil {
+				return false, err
+			}
+			difference, err := fileDifference(ctx, filename, request.Artifact)
 			return difference == "", err
 		})
 		if err != nil {
@@ -389,18 +402,18 @@ func reconcile(ctx context.Context, root string, request plugin.ReconcileRequest
 	var transfers []transfer
 	contentNeeded := false
 	if input.InstallerType != "nopkg" {
-		filename := filepath.Join(root, "pkgs", filepath.FromSlash(input.InstallerLocation))
+		filename, err := repositoryFile(root, "pkgs", input.InstallerLocation)
+		if err != nil {
+			return response, err
+		}
 		difference, err := fileDifference(ctx, filename, request.Artifact)
 		if err != nil {
 			return plugin.ReconcileResponse{}, err
 		}
 		if difference != "" {
 			contentNeeded = true
-			// Replacing bytes in place must not break another item that installs them.
-			for _, other := range items {
-				if other.path != pkginfoPath && other.document["installer_item_location"] == input.InstallerLocation {
-					return plugin.ReconcileResponse{}, fmt.Errorf("installer %s is shared with %s, so its bytes cannot be replaced", input.InstallerLocation, other.path)
-				}
+			if err := checkReplacement(root, input.InstallerLocation, items, item{pkginfoPath, desired}); err != nil {
+				return response, err
 			}
 			transfers = append(transfers, repositoryTransfer(plugin.UploadInstaller, input.InstallerLocation, filename, difference, old["installer_item_hash"], request.Artifact))
 		}
@@ -408,7 +421,10 @@ func reconcile(ctx context.Context, root string, request plugin.ReconcileRequest
 	if origins["pkginfo.icon_name"] == "input.icon" {
 		icon := request.Inputs["icon"]
 		name, _ := managed["icon_name"].(string)
-		filename := filepath.Join(root, "icons", filepath.FromSlash(name))
+		filename, err := repositoryFile(root, "icons", name)
+		if err != nil {
+			return response, err
+		}
 		difference, err := fileDifference(ctx, filename, icon)
 		if err != nil {
 			return plugin.ReconcileResponse{}, err
@@ -417,7 +433,14 @@ func reconcile(ctx context.Context, root string, request plugin.ReconcileRequest
 			transfers = append(transfers, repositoryTransfer(plugin.UploadIcon, name, filename, difference, old["icon_hash"], icon))
 		}
 	}
-	catalogs, err := catalogChanges(root, old, desired)
+	var retired []item
+	if keep := destination.Retention; keep != nil {
+		retired, err = retirements(root, item{pkginfoPath, desired}, items, others[min(keep.Keep-1, len(others)):], request)
+		if err != nil {
+			return response, err
+		}
+	}
+	catalogs, err := catalogChanges(root, old, desired, retired)
 	if err != nil {
 		return plugin.ReconcileResponse{}, err
 	}
@@ -430,10 +453,10 @@ func reconcile(ctx context.Context, root string, request plugin.ReconcileRequest
 		publication.Uploads = append(publication.Uploads, pending.upload)
 	}
 	if request.Method != "apply" {
-		if destination.Retention != nil {
-			err = prune(ctx, root, desired, others, destination.Retention.Keep, false, &publication)
+		for _, old := range retired {
+			publication.Removed = append(publication.Removed, old.displayVersion())
 		}
-		return publication, err
+		return publication, nil
 	}
 	// Apply reports each write as it completes, so a failed apply returns only
 	// what it published.
@@ -471,16 +494,24 @@ func reconcile(ctx context.Context, root string, request plugin.ReconcileRequest
 		}
 	}
 	response.Version, response.Previous, response.Fields = publication.Version, publication.Previous, publication.Fields
-	if destination.Retention != nil {
-		err = prune(ctx, root, desired, others, destination.Retention.Keep, true, &response)
-	}
+	err = prune(ctx, root, retired, &response)
 	return response, err
 }
 
-func catalogChanges(root string, old, desired map[string]any) (map[string][]map[string]any, error) {
+func affectedCatalogs(old, desired map[string]any) map[string]bool {
 	names := map[string]bool{"all": true}
 	for _, item := range []map[string]any{old, desired} {
 		for _, name := range catalogNames(item) {
+			names[name] = true
+		}
+	}
+	return names
+}
+
+func catalogChanges(root string, old, desired map[string]any, retired []item) (map[string][]map[string]any, error) {
+	names := affectedCatalogs(old, desired)
+	for _, pkg := range retired {
+		for _, name := range catalogNames(pkg.document) {
 			names[name] = true
 		}
 	}
@@ -490,7 +521,11 @@ func catalogChanges(root string, old, desired map[string]any) (map[string][]map[
 			return nil, fmt.Errorf("unsafe catalog name %q", name)
 		}
 		var existing []map[string]any
-		data, err := os.ReadFile(filepath.Join(root, "catalogs", name))
+		filename, err := repositoryFile(root, "catalogs", name)
+		if err != nil {
+			return nil, err
+		}
+		data, err := os.ReadFile(filename)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, err
 		}
@@ -504,7 +539,7 @@ func catalogChanges(root string, old, desired map[string]any) (map[string][]map[
 		}
 		var merged []map[string]any
 		for _, entry := range existing {
-			if sameItem(entry, old) || sameItem(entry, desired) {
+			if sameItem(entry, old) || sameItem(entry, desired) || slices.ContainsFunc(retired, func(pkg item) bool { return sameItem(entry, pkg.document) }) {
 				continue
 			}
 			merged = append(merged, entry)

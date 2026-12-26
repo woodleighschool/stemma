@@ -40,7 +40,7 @@ func DecodeDestination(data json.RawMessage) (DestinationMetadata, error) {
 		metadata.Pkginfo = json.RawMessage(`{}`)
 	}
 	var err error
-	metadata.Pkginfo, err = resolveSubjects(metadata.Pkginfo)
+	metadata.Pkginfo, err = ResolveSubjects(metadata.Pkginfo)
 	if err != nil {
 		return metadata, err
 	}
@@ -61,12 +61,7 @@ func DestinationSchema() *jsonschema.Schema {
 	pkginfo := MetadataSchema()
 	// The software's minimum_os is the one declaration of the minimum macOS.
 	pkginfo.Properties.Delete("minimum_os_version")
-	link := r.Reflect(resourceRelationship{})
-	link.ID = ""
-	for _, field := range []string{"requires", "update_for"} {
-		property, _ := pkginfo.Properties.Get(field)
-		pkginfo.Properties.Set(field, &jsonschema.Schema{Description: property.Description, Type: "array", Items: &jsonschema.Schema{OneOf: []*jsonschema.Schema{{Type: "string"}, link}}})
-	}
+	ConfigureRelationships(pkginfo)
 	schema.Properties.Set("pkginfo", pkginfo)
 	retention, _ := schema.Properties.Get("retention")
 	retention.Description = "Keep the current item and newest other versions. Exact version references are protected; bare references protect older items with different catalogs or installation constraints."
@@ -89,8 +84,14 @@ func Derive[C any](request plugin.ReconcileRequest[C]) (Derived, error) {
 	if err != nil {
 		return Derived{}, err
 	}
+	return DeriveFields(request, metadata.Pkginfo)
+}
+
+// DeriveFields applies the shared install, detection and removal rules after a
+// destination has decoded its own native fields and resolved inspected subjects.
+func DeriveFields[C any](request plugin.ReconcileRequest[C], fields json.RawMessage) (Derived, error) {
 	var explicit map[string]any
-	if err := json.Unmarshal(metadata.Pkginfo, &explicit); err != nil {
+	if err := json.Unmarshal(fields, &explicit); err != nil {
 		return Derived{}, err
 	}
 	result := Derived{Values: map[string]any{}, Origins: map[string]string{}}

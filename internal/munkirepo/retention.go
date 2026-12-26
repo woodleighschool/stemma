@@ -12,91 +12,90 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/woodleighschool/stemma/internal/fileio"
 	"github.com/woodleighschool/stemma/internal/munki"
 	"github.com/woodleighschool/stemma/plugin"
 )
 
-// prune keeps the newest others beside the current publication and removes the
-// rest of the family, newest first, unless the repository still pins them.
-// Removed names each by version, or by its pkginfo path when it records none.
-func prune(ctx context.Context, root string, current map[string]any, others []item, keep int, apply bool, response *plugin.ReconcileResponse) error {
-	for _, old := range others[min(keep-1, len(others)):] {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		protected, err := protectedPublication(root, old, current)
-		if err != nil {
-			return err
-		}
-		if protected {
-			continue
-		}
-		version, _ := old.document["version"].(string)
-		retired := cmp.Or(version, old.path)
-		if !apply {
-			response.Removed = append(response.Removed, retired)
-			continue
-		}
-		catalogs, err := catalogChanges(root, old.document, nil)
-		if err != nil {
-			return err
-		}
-		for name, entries := range catalogs {
-			data, err := munki.Marshal(entries)
-			if err != nil {
-				return err
-			}
-			if err := fileio.Write(filepath.Join(root, "catalogs", name), data, 0o644); err != nil {
-				return err
-			}
-		}
-		if err := os.Remove(filepath.Join(root, filepath.FromSlash(old.path))); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		response.Removed = append(response.Removed, retired)
-		location, _ := old.document["installer_item_location"].(string)
-		if location == "" {
-			continue
-		}
-		if !filepath.IsLocal(filepath.FromSlash(location)) {
-			return fmt.Errorf("pkginfo %s has an unsafe installer location", old.path)
-		}
-		referenced, err := installerReferenced(root, location)
-		if err != nil {
-			return err
-		}
-		if !referenced {
-			if err := os.Remove(filepath.Join(root, "pkgs", filepath.FromSlash(location))); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-		}
+// Decide once, before changing any catalog or pkginfo. An older package being
+// retired can itself pin another version until the next reconciliation.
+func retirements(root string, current item, items, candidates []item, request plugin.ReconcileRequest[Config]) ([]item, error) {
+	if len(candidates) == 0 {
+		return nil, nil
 	}
-	return nil
+	name, _ := current.document["name"].(string)
+	pins, known := munki.PendingReferences(request.Pins)
+	if !known {
+		return nil, nil
+	}
+	var previous map[string]any
+	collectPins(current.document, pins)
+	for _, other := range items {
+		if other.path == current.path {
+			previous = other.document
+			continue
+		}
+		collectPins(other.document, pins)
+	}
+	if err := walkDocuments(filepath.Join(root, "manifests"), func(_ string, value any) { collectPins(value, pins) }); err != nil {
+		return nil, err
+	}
+	// Catalogs can contain served items with no corresponding pkginfo. In
+	// catalogs we are updating, the desired item replaces its old references.
+	updating := affectedCatalogs(previous, current.document)
+	err := walkDocuments(filepath.Join(root, "catalogs"), func(filename string, value any) {
+		entries, _ := value.([]any)
+		for _, entry := range entries {
+			doc, _ := entry.(map[string]any)
+			if updating[filepath.Base(filename)] && (sameItem(doc, previous) || sameItem(doc, current.document)) {
+				continue
+			}
+			collectPins(doc, pins)
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	var retired []item
+	for _, old := range candidates {
+		version, _ := old.document["version"].(string)
+		if pins[name+"-"+version] || pins[name+"--"+version] || pins[name] && !sameAvailability(old.document, current.document) {
+			continue
+		}
+		if location, _ := old.document["installer_item_location"].(string); location != "" {
+			if _, err := repositoryFile(root, "pkgs", location); err != nil {
+				return nil, err
+			}
+		}
+		retired = append(retired, old)
+	}
+	return retired, nil
 }
 
-func protectedPublication(root string, old item, current map[string]any) (bool, error) {
-	name, _ := old.document["name"].(string)
-	version, _ := old.document["version"].(string)
-	pins := []string{name + "-" + version, name + "--" + version}
-	if !sameAvailability(old.document, current) {
-		pins = append(pins, name)
-	}
-	protected := false
-	for _, directory := range []string{"manifests", "pkgsinfo"} {
-		err := walkDocuments(filepath.Join(root, directory), func(filename string, value any) {
-			if directory == "pkgsinfo" && filename == filepath.Join(root, filepath.FromSlash(old.path)) {
-				return
+func (i item) displayVersion() string {
+	version, _ := i.document["version"].(string)
+	return cmp.Or(version, i.path)
+}
+
+func collectPins(value any, pins map[string]bool) {
+	switch value := value.(type) {
+	case string:
+		pins[value] = true
+	case []any:
+		for _, entry := range value {
+			collectPins(entry, pins)
+		}
+	case []string:
+		for _, entry := range value {
+			pins[entry] = true
+		}
+	case map[string]any:
+		for key, entry := range value {
+			switch key {
+			case "requires", "update_for", "managed_installs", "managed_uninstalls", "managed_updates", "optional_installs", "optional_uninstalls", "featured_items", "default_installs", "conditional_items":
+				collectPins(entry, pins)
 			}
-			if references(value, pins) {
-				protected = true
-			}
-		})
-		if err != nil {
-			return false, err
 		}
 	}
-	return protected, nil
 }
 
 // A bare name can only replace an older item when its catalogs and installation
@@ -115,62 +114,76 @@ func sameAvailability(a, b map[string]any) bool {
 	return true
 }
 
-func references(value any, pins []string) bool {
-	switch value := value.(type) {
-	case string:
-		return slices.Contains(pins, value)
-	case []any:
-		for _, item := range value {
-			if references(item, pins) {
-				return true
-			}
+// Catalogs have already been published. Remove pkginfo documents first, then
+// check remaining references before unlinking any shared installer bytes.
+func prune(ctx context.Context, root string, retired []item, response *plugin.ReconcileResponse) error {
+	if len(retired) == 0 {
+		return nil
+	}
+	info, err := os.OpenRoot(filepath.Join(root, "pkgsinfo"))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = info.Close() }()
+	var locations []string
+	for _, old := range retired {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-	case map[string]any:
-		for key, item := range value {
-			switch key {
-			case "requires", "update_for", "managed_installs", "managed_uninstalls", "managed_updates", "optional_installs", "featured_items", "default_installs", "conditional_items":
-				if references(item, pins) {
-					return true
-				}
-			}
+		if err := info.Remove(filepath.FromSlash(strings.TrimPrefix(old.path, "pkgsinfo/"))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		response.Removed = append(response.Removed, old.displayVersion())
+		if location, _ := old.document["installer_item_location"].(string); location != "" {
+			locations = append(locations, location)
 		}
 	}
-	return false
+	if len(locations) == 0 {
+		return nil
+	}
+	return removeInstallers(ctx, root, locations)
 }
 
-func installerReferenced(root, location string) (bool, error) {
-	referenced := false
+func removeInstallers(ctx context.Context, root string, locations []string) error {
+	packages, err := os.OpenRoot(filepath.Join(root, "pkgs"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = packages.Close() }()
+	refs := installerRefs{names: map[string]bool{}}
 	for _, directory := range []string{"pkgsinfo", "catalogs"} {
-		if err := walkDocuments(filepath.Join(root, directory), func(_ string, value any) {
-			if containsLocation(value, location) {
-				referenced = true
-			}
-		}); err != nil {
-			return false, err
+		if err := walkDocuments(filepath.Join(root, directory), func(_ string, value any) { refs.collect(value) }); err != nil {
+			return err
 		}
 	}
-	return referenced, nil
-}
-
-func containsLocation(value any, location string) bool {
-	switch value := value.(type) {
-	case map[string]any:
-		if value["installer_item_location"] == location {
-			return true
+	if err := refs.index(packages); err != nil {
+		return err
+	}
+	for _, location := range locations {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		for _, item := range value {
-			if containsLocation(item, location) {
-				return true
-			}
+		name := filepath.FromSlash(location)
+		file, err := packages.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
 		}
-	case []any:
-		for _, item := range value {
-			if containsLocation(item, location) {
-				return true
+		if err != nil {
+			return err
+		}
+		if !file.Mode().IsRegular() {
+			return fmt.Errorf("refusing to remove non-file installer %q", location)
+		}
+		if !refs.contains(name, file) {
+			if err := packages.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
 			}
 		}
 	}
-	return false
+	return nil
 }
 
 func walkDocuments(root string, visit func(string, any)) error {
