@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"sync"
+	"time"
 
 	"golang.org/x/sync/singleflight"
 )
@@ -23,18 +24,22 @@ type metadataResponse struct {
 }
 
 type metadataCache struct {
-	mu        sync.Mutex
-	responses map[string]metadataResponse
-	requests  singleflight.Group
+	mu           sync.Mutex
+	responses    map[string]metadataResponse
+	requests     singleflight.Group
+	githubResets map[[32]byte]time.Time
 }
 
-type metadataTransport struct{ manager *Manager }
+type metadataTransport struct {
+	manager *Manager
+	fetch   func(*http.Request) (*http.Response, error)
+}
 
 // metadataClient shares discoveries during a run and revalidates persisted
 // responses on the next run. Artifact downloads use the ordinary client.
 func (m *Manager) metadataClient() *http.Client {
 	client := *m.Client
-	client.Transport = metadataTransport{manager: m}
+	client.Transport = metadataTransport{manager: m, fetch: m.Client.Do}
 	return &client
 }
 
@@ -72,8 +77,7 @@ func (transport metadataTransport) RoundTrip(req *http.Request) (*http.Response,
 				request.Header.Set("If-Modified-Since", modified)
 			}
 		}
-		// #nosec G704 -- Source URLs are declared or resolved by validated resolvers; redirects strip private headers.
-		response, err := m.Client.Do(request)
+		response, err := transport.fetch(request)
 		if err != nil {
 			return nil, transportError("metadata", err)
 		}
@@ -104,21 +108,26 @@ func (transport metadataTransport) RoundTrip(req *http.Request) (*http.Response,
 				current.URL = response.Request.URL.String()
 			}
 		}
-		if current.Status != http.StatusOK {
-			if response.Request != nil && response.Request.URL != nil {
-				current.URL = diagnosticURL(response.Request.URL)
+		if current.Status == http.StatusOK {
+			if err := m.Store.RememberSource(req.Context(), key, current); err != nil {
+				return nil, err
 			}
-			return current, nil
+			cache.mu.Lock()
+			if cache.responses == nil {
+				cache.responses = map[string]metadataResponse{}
+			}
+			cache.responses[key] = current
+			cache.mu.Unlock()
+		} else if response.Request != nil && response.Request.URL != nil {
+			current.URL = diagnosticURL(response.Request.URL)
 		}
-		if err := m.Store.RememberSource(req.Context(), key, current); err != nil {
-			return nil, err
+		// The API client needs this request's quota, never a cached quota.
+		current.Header = current.Header.Clone()
+		for _, name := range []string{"X-Ratelimit-Limit", "X-Ratelimit-Remaining", "X-Ratelimit-Reset", "Retry-After"} {
+			if value := response.Header.Get(name); value != "" {
+				current.Header.Set(name, value)
+			}
 		}
-		cache.mu.Lock()
-		if cache.responses == nil {
-			cache.responses = map[string]metadataResponse{}
-		}
-		cache.responses[key] = current
-		cache.mu.Unlock()
 		return current, nil
 	})
 	var received singleflight.Result

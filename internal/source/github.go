@@ -3,13 +3,16 @@ package source
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -193,7 +196,8 @@ func (m *Manager) github(ctx context.Context, s githubConfig, selected *githubAs
 		s.Token = token.AccessToken
 	}
 	options := []github.ClientOptionsFunc{
-		github.WithTransport(metadataTransport{manager: m}),
+		github.WithTransport(metadataTransport{manager: m, fetch: m.githubRequest}),
+		github.WithDisableRateLimitCheck(),
 		github.WithTimeout(m.Client.Timeout),
 		github.WithUserAgent(userAgent),
 	}
@@ -237,6 +241,33 @@ func (m *Manager) github(ctx context.Context, s githubConfig, selected *githubAs
 		selected.SHA256 = digest
 	}
 	return nil
+}
+
+// go-github checks quota before consulting the transport. Check it here instead
+// so another asset of a release already in memory remains usable.
+func (m *Manager) githubRequest(req *http.Request) (*http.Response, error) {
+	auth := req.Header.Get("Authorization")
+	key := sha256.Sum256([]byte(auth))
+	cache := m.metadata
+	cache.mu.Lock()
+	reset := cache.githubResets[key]
+	cache.mu.Unlock()
+	if time.Now().Before(reset) {
+		return nil, &githubLimitError{reset: reset, anonymous: auth == ""}
+	}
+	// #nosec G704 -- go-github builds release URLs and the client strips private headers on redirects.
+	resp, err := m.Client.Do(req)
+	if err == nil && resp.Header.Get(github.HeaderRateRemaining) == "0" {
+		if seconds, err := strconv.ParseInt(resp.Header.Get(github.HeaderRateReset), 10, 64); err == nil {
+			cache.mu.Lock()
+			if cache.githubResets == nil {
+				cache.githubResets = make(map[[32]byte]time.Time)
+			}
+			cache.githubResets[key] = time.Unix(seconds, 0)
+			cache.mu.Unlock()
+		}
+	}
+	return resp, err
 }
 
 // selectRelease finds the release a declaration names: an exact tag, GitHub's
@@ -292,38 +323,51 @@ func selectRelease(ctx context.Context, client *github.Client, s githubConfig) (
 	return nil, errors.New("no published GitHub releases found")
 }
 
-// githubError reports an API failure by its status and GitHub's reason. Other
-// failures are transport errors.
+type githubLimitError struct {
+	status    int
+	reset     time.Time
+	anonymous bool
+}
+
+// GitHub's free-text quota message includes the caller's IP address.
+func (limit *githubLimitError) Error() string {
+	failure := "GitHub rate limit"
+	if limit.status != 0 {
+		failure += fmt.Sprintf(" (HTTP %d)", limit.status)
+	}
+	if !limit.reset.IsZero() {
+		failure += " until " + limit.reset.UTC().Format("15:04:05 UTC")
+	}
+	if limit.anonymous {
+		failure += ", set GH_TOKEN or GITHUB_TOKEN"
+	}
+	return failure
+}
+
 func githubError(err error, anonymous bool) error {
+	if err == nil {
+		return nil
+	}
 	var api *github.ErrorResponse
+	var limited *githubLimitError
 	var primary *github.RateLimitError
 	var secondary *github.AbuseRateLimitError
-	var response *http.Response
-	var message string
 	switch {
-	case errors.As(err, &api):
-		response, message = api.Response, api.Message
-	case errors.As(err, &primary):
-		response, message = primary.Response, primary.Message
-	case errors.As(err, &secondary):
-		response, message = secondary.Response, secondary.Message
-	}
-	if response != nil {
-		status := response.StatusCode
-		failure := fmt.Sprintf("GitHub release lookup returned HTTP %d", status)
-		if message != "" {
-			failure += ": " + message
-		}
-		// GitHub answers an exhausted anonymous quota with either status.
-		if anonymous && (status == http.StatusForbidden || status == http.StatusTooManyRequests) {
-			failure += "; set GH_TOKEN or GITHUB_TOKEN to authenticate lookups"
+	case errors.As(err, &limited):
+		return limited
+	case errors.As(err, &primary) && primary.Response != nil:
+		return &githubLimitError{status: primary.Response.StatusCode, reset: primary.Rate.Reset.Time, anonymous: anonymous}
+	case errors.As(err, &secondary) && secondary.Response != nil:
+		failure := fmt.Sprintf("GitHub secondary rate limit (HTTP %d)", secondary.Response.StatusCode)
+		if delay := secondary.RetryAfter; delay != nil {
+			failure += ", retry in " + delay.String()
 		}
 		return errors.New(failure)
+	case errors.As(err, &api) && api.Response != nil:
+		status := api.Response.StatusCode
+		return fmt.Errorf("GitHub release lookup: HTTP %d %s", status, http.StatusText(status))
 	}
-	if err != nil {
-		return transportError("GitHub release lookup", err)
-	}
-	return nil
+	return transportError("GitHub release lookup", err)
 }
 
 // releasePattern reports whether a release value is a tag glob. Git forbids

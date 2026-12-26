@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/woodleighschool/stemma/internal/cas"
 	"github.com/woodleighschool/stemma/plugin"
@@ -225,33 +226,110 @@ func TestGitHubAssetSelection(t *testing.T) {
 }
 
 func TestGitHubLookupReportsHTTPStatus(t *testing.T) {
-	const limited = "API rate limit exceeded for 203.0.113.9."
-	const hint = "set GH_TOKEN or GITHUB_TOKEN"
+	const secondary = "https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits"
+	empty := http.Header{"X-Ratelimit-Remaining": {"0"}}
 	for _, tc := range []struct {
-		name, token, message, documentation string
-		status                              int
-		headers                             http.Header
-		hinted                              bool
+		name, token, documentation string
+		status                     int
+		headers                    http.Header
+		want                       string
 	}{
-		{name: "missing release", status: http.StatusNotFound, message: "Not Found"},
-		{name: "anonymous quota", status: http.StatusForbidden, message: limited, headers: http.Header{"X-Ratelimit-Remaining": {"0"}}, hinted: true},
-		{name: "anonymous quota as 429", status: http.StatusTooManyRequests, message: limited, headers: http.Header{"X-Ratelimit-Remaining": {"0"}}, hinted: true},
-		{name: "secondary quota", status: http.StatusForbidden, message: limited, documentation: "https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits", hinted: true},
-		{name: "authenticated quota", token: "synthetic-token", status: http.StatusForbidden, message: limited, headers: http.Header{"X-Ratelimit-Remaining": {"0"}}},
-		{name: "rejected token", token: "synthetic-token", status: http.StatusUnauthorized, message: "Bad credentials"},
+		{name: "missing release", status: 404, want: "GitHub release lookup: HTTP 404 Not Found"},
+		{name: "access denied", status: 403, want: "GitHub release lookup: HTTP 403 Forbidden"},
+		{name: "anonymous quota", status: 403, headers: empty, want: "GitHub rate limit (HTTP 403), set GH_TOKEN or GITHUB_TOKEN"},
+		{name: "anonymous quota as 429", status: 429, headers: empty, want: "GitHub rate limit (HTTP 429), set GH_TOKEN or GITHUB_TOKEN"},
+		{name: "secondary quota", status: 403, documentation: secondary, headers: http.Header{"Retry-After": {"42"}}, want: "GitHub secondary rate limit (HTTP 403), retry in 42s"},
+		{name: "authenticated quota", token: "synthetic-token", status: 403, headers: empty, want: "GitHub rate limit (HTTP 403)"},
+		{name: "rejected token", token: "synthetic-token", status: 401, want: "GitHub release lookup: HTTP 401 Unauthorized"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := manager(t)
 			m.GitHubToken = tc.token
 			m.Client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
-				return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(`{"message":"` + tc.message + `","documentation_url":"` + tc.documentation + `"}`)), Header: tc.headers, Request: r}, nil
+				body := `{"message":"private detail 203.0.113.9","documentation_url":"` + tc.documentation + `"}`
+				return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(body)), Header: tc.headers, Request: r}, nil
 			})
 			_, err := m.Resolve(t.Context(), plugin.Input{Resolver: "github", Config: map[string]any{"repository": "example/app", "release": "v9", "asset": "App.pkg"}})
-			want := fmt.Sprintf("GitHub release lookup returned HTTP %d: %s", tc.status, tc.message)
-			if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), hint) != tc.hinted {
-				t.Fatalf("got %v, want %q with hint=%v", err, want, tc.hinted)
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("got %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestGitHubQuotaStillAllowsAnotherAssetOfACachedRelease(t *testing.T) {
+	m := manager(t)
+	var requests int
+	m.Client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requests++
+		var assets []map[string]any
+		for i, name := range []string{"arm64.pkg", "x64.pkg"} {
+			assets = append(assets, map[string]any{
+				"id": i + 1, "name": name, "digest": "sha256:" + strings.Repeat("1", 64),
+				"browser_download_url": "https://github.com/example/app/releases/download/v1/" + name,
+			})
+		}
+		body, _ := json.Marshal(map[string]any{"id": 1, "tag_name": "v1", "assets": assets})
+		headers := http.Header{}
+		headers.Set("X-Ratelimit-Remaining", "0")
+		headers.Set("X-Ratelimit-Reset", strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10))
+		return &http.Response{StatusCode: http.StatusOK, Header: headers, Request: r, Body: io.NopCloser(strings.NewReader(string(body)))}, nil
+	})
+	resolve := func(repo, asset string) (Entry, error) {
+		return m.Resolve(t.Context(), plugin.Input{Resolver: "github", Config: map[string]any{
+			"repository": repo, "release": "v1", "asset": asset,
+		}})
+	}
+	for _, name := range []string{"arm64.pkg", "x64.pkg"} {
+		entry, err := resolve("example/app", name)
+		if err != nil || entry.Content.Filename != name {
+			t.Errorf("%s: got %q with error %v", name, entry.Content.Filename, err)
+		}
+	}
+	if _, err := resolve("example/other", "arm64.pkg"); err == nil || !strings.Contains(err.Error(), "rate limit") {
+		t.Errorf("uncached release: %v", err)
+	}
+	if requests != 1 {
+		t.Errorf("made %d requests, want 1", requests)
+	}
+}
+
+func TestGitHubQuotaStopsOnlyLookupsUsingThatCredential(t *testing.T) {
+	m := manager(t)
+	reset := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
+	var requests int
+	m.Client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requests++
+		headers := http.Header{}
+		status := http.StatusNotFound
+		if r.Header.Get("Authorization") == "" {
+			status = http.StatusForbidden
+			headers.Set("X-Ratelimit-Remaining", "0")
+			headers.Set("X-Ratelimit-Reset", strconv.FormatInt(reset.Unix(), 10))
+		}
+		return &http.Response{StatusCode: status, Header: headers, Request: r,
+			Body: io.NopCloser(strings.NewReader(`{"message":"an untrusted response with private data"}`))}, nil
+	})
+	lookup := func(repo, token string) string {
+		t.Helper()
+		_, err := m.Resolve(t.Context(), plugin.Input{Resolver: "github", Config: map[string]any{
+			"repository": repo, "release": "latest", "asset": "App.pkg", "token": token,
+		}})
+		if err == nil || strings.Contains(err.Error(), "private data") {
+			t.Fatalf("unsafe lookup result: %v", err)
+		}
+		return err.Error()
+	}
+	for _, repo := range []string{"example/one", "example/two"} {
+		if got := lookup(repo, ""); !strings.Contains(got, reset.Format("15:04:05 UTC")) || !strings.Contains(got, "GH_TOKEN") {
+			t.Errorf("quota error: %s", got)
+		}
+	}
+	if got := lookup("example/two", "other-credential"); !strings.Contains(got, "HTTP 404") || strings.Contains(got, "GH_TOKEN") {
+		t.Errorf("unrelated credential: %s", got)
+	}
+	if requests != 2 {
+		t.Fatalf("made %d requests, want 1 anonymous and 1 authenticated", requests)
 	}
 }
 

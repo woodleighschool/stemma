@@ -72,6 +72,32 @@ func TestDiscoveryCacheSharesAndRevalidatesByCredential(t *testing.T) {
 	}
 }
 
+func TestDiscoveryCacheRevalidatesWithoutReplayingQuota(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("If-None-Match") == `"cached"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `"cached"`)
+		w.Header().Set("X-Ratelimit-Remaining", "0")
+		w.Header().Set("X-Ratelimit-Reset", "2000000000")
+		_, _ = io.WriteString(w, "release")
+	}))
+	defer server.Close()
+	m := manager(t)
+	for i, want := range []string{"2000000000", ""} {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
+		resp, err := New(m.Store, m.Root, false).metadataClient().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("X-Ratelimit-Reset") != want {
+			t.Errorf("run %d returned %d with headers %v", i+1, resp.StatusCode, resp.Header)
+		}
+	}
+}
+
 func TestDiscoveryCacheWaiterCanCancel(t *testing.T) {
 	m := manager(t)
 	started, release := make(chan struct{}), make(chan struct{})

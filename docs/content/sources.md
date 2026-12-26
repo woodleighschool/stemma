@@ -86,7 +86,10 @@ source:
   include_prereleases: true
 ```
 
-GitHub allows 60 unauthenticated release lookups an hour from one address.
+GitHub allows 60 unauthenticated API requests an hour from one address.
+When GitHub reports an exhausted quota and a reset time, Stemma pauses new API
+requests with that credential until the reset. Releases fetched during the run
+remain available to other inputs.
 Release discovery uses the source's `token`, then `GH_TOKEN`, then `GITHUB_TOKEN`.
 During [reconcile](reconcile.md#source-control), the configured GitHub App is the
 fallback when the catalog's origin is github.com. Its installation token is
