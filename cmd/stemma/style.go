@@ -124,7 +124,8 @@ func (s textStyle) writeLine(out *strings.Builder, indent string, line changes.L
 		return
 	}
 	continuation := indent
-	if strings.HasPrefix(strings.TrimLeft(plain, " "), "- ") || strings.HasPrefix(strings.TrimLeft(plain, " "), "+ ") {
+	switch mark, _, _ := strings.Cut(plain, " "); mark {
+	case "-", "+", "✗", "!":
 		continuation += "  "
 	}
 	for len(line) > 0 {

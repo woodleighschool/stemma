@@ -85,7 +85,7 @@ func TestReconcileShowsEachFailureOnce(t *testing.T) {
 		"project does not load": {
 			report: reconcile.Report{Branch: "main", Head: head, Error: unloadable},
 			err:    errors.New(unloadable),
-			stderr: "✗ Error:\n  " + unloadable + "\n",
+			stderr: "✗ " + unloadable + "\n",
 		},
 		"phases stopped": {
 			report: reconcile.Report{Branch: "main", Head: head,
@@ -94,7 +94,7 @@ func TestReconcileShowsEachFailureOnce(t *testing.T) {
 			},
 			err: reconcile.ErrFailed,
 			stdout: "✗ main@0123456789ab: failed\n  plugin downloads: image is not cached\n" +
-				"\n✗ Error:\n  lock contains stale plugins; run stemma plugins update\n",
+				"\n✗ lock contains stale plugins; run stemma plugins update\n",
 		},
 		// Resources and proposals show their own failures as they finish.
 		"resources and proposals failed": {

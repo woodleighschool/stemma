@@ -153,8 +153,7 @@ func (o *commandOutput) finish(err error) error {
 
 func (o *commandOutput) warning(message string) string {
 	var text strings.Builder
-	newTextStyle(o.errOut).writeHeading(&text, "", changes.Line{{Role: changes.Notable, Text: "!"}, {Role: changes.Strong, Text: " Warning"}}, nil)
-	newTextStyle(o.errOut).writeLine(&text, "  ", changes.Line{{Role: changes.Plain, Text: changes.Text(message)}})
+	newTextStyle(o.errOut).writeLine(&text, "", changes.Line{{Role: changes.Notable, Text: "! "}, {Role: changes.Plain, Text: changes.Text(message)}})
 	return text.String()
 }
 
@@ -198,21 +197,6 @@ func failureText(err error) string {
 		return strings.Join(lines, "\n")
 	}
 	return err.Error()
-}
-
-func errorLines(text string) []string {
-	var lines []string
-	for line := range strings.SplitSeq(text, "\n") {
-		line = changes.Text(strings.TrimRight(strings.ReplaceAll(line, "\t", "  "), " "))
-		if line == "" {
-			continue
-		}
-		if len(lines) > 0 {
-			line = "  " + line
-		}
-		lines = append(lines, line)
-	}
-	return lines
 }
 
 // activityHandler adapts operation telemetry to the live region. Stage records

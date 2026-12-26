@@ -33,7 +33,7 @@ func TestFiniteOutputContainsReportsAndWarningsOnly(t *testing.T) {
 	cmd.SetArgs([]string{"probe"})
 	err := cmd.ExecuteContext(t.Context())
 	err = finish(err)
-	if err != nil || out.String() != "report\n" || logs.String() != "! Warning:\n  Verification disabled\n" {
+	if err != nil || out.String() != "report\n" || logs.String() != "! Verification disabled\n" {
 		t.Fatalf("error=%v stdout=%q stderr=%q", err, out.String(), logs.String())
 	}
 }
@@ -147,8 +147,7 @@ tools:
   Digest: sha256:ffffffffffff
   Version: dev (df2cf21a6fa9+dirty)
   Resource kinds: example.org/v1/VendorPackage
-  ✗ Error:
-    tools.publish, tools.mirror: implements reconcile interface 2; this Stemma uses 1
+  ✗ tools.publish, tools.mirror: implements reconcile interface 2; this Stemma uses 1
 `
 	if out.String() != want {
 		t.Fatalf("plugins list:\n%s", out.String())
@@ -255,11 +254,12 @@ func TestFinalErrorShowsOnlyWhatNoReportShowed(t *testing.T) {
 		err  error
 		want string
 	}{
-		{errors.Join(resource, errors.New("lock: schema violations:\n\tspec.source: required")), "✗ Error:\n  lock: schema violations:\n      spec.source: required\n"},
+		{errors.Join(resource, errors.New("lock: schema violations:\n\tspec.source: required")), "✗ lock: schema violations:\n    spec.source: required\n"},
+		{errors.New("\nconfiguration:\n\tbad value \x1b[2J"), "✗ configuration:\n    bad value \\x1b[2J\n"},
 		{resource, ""},
 		{reconcile.ErrFailed, ""},
 		// A report that could not be written showed nothing.
-		{errors.Join(reconcile.ErrFailed, errors.New("write stdout: broken pipe")), "✗ Error:\n  reconcile: a phase failed\n    write stdout: broken pipe\n"},
+		{errors.Join(reconcile.ErrFailed, errors.New("write stdout: broken pipe")), "✗ reconcile: a phase failed\n  write stdout: broken pipe\n"},
 	} {
 		var logs bytes.Buffer
 		_ = newCommandOutput(io.Discard, &logs).finish(test.err)
@@ -276,7 +276,7 @@ func TestFinalErrorShowsOnlyWhatNoReportShowed(t *testing.T) {
 	o := newCommandOutput(io.Discard, &logs)
 	o.resultOnly = true
 	_ = o.finish(errors.Join(engine.ResourceError{Resource: "stemma/v1alpha1/MacSoftware/example", Err: errors.New("upload failed")}))
-	if want := "✗ Error:\n  MacSoftware/example: upload failed\n"; logs.String() != want {
+	if want := "✗ MacSoftware/example: upload failed\n"; logs.String() != want {
 		t.Fatalf("path-only failure printed %q, want %q", logs.String(), want)
 	}
 }
@@ -370,7 +370,7 @@ func TestCancellationWithoutInterruptIsFailure(t *testing.T) {
 	var logs bytes.Buffer
 	output := newCommandOutput(io.Discard, &logs)
 	_ = output.finish(context.Canceled)
-	if logs.String() != "✗ Error:\n  context canceled\n" {
+	if logs.String() != "✗ context canceled\n" {
 		t.Fatal(logs.String())
 	}
 }

@@ -192,9 +192,14 @@ func resourceError(resource engine.ResourceReport) string {
 }
 
 func writeError(text *strings.Builder, style textStyle, indent, message string) {
-	style.writeHeading(text, indent, style.resultHeading("Error", engine.StatusFailed), nil)
-	for _, line := range errorLines(message) {
-		style.writeLine(text, indent+"  ", changes.Line{{Role: changes.Failure, Text: line}})
+	mark := "✗ "
+	for line := range strings.SplitSeq(message, "\n") {
+		line = strings.TrimRight(strings.ReplaceAll(line, "\t", "  "), " ")
+		if line == "" {
+			continue
+		}
+		style.writeLine(text, indent, changes.Line{{Role: changes.Failure, Text: mark}, {Role: changes.Plain, Text: changes.Text(line)}})
+		mark = "  "
 	}
 }
 
