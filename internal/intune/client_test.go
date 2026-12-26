@@ -10,14 +10,18 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/fake"
+	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	abs "github.com/microsoft/kiota-abstractions-go"
 	"github.com/microsoft/kiota-abstractions-go/authentication"
+	graphauth "github.com/microsoftgraph/msgraph-sdk-go-core/authentication"
 )
 
 func sdkFixture(t *testing.T, handler http.HandlerFunc) (*client, string) {
@@ -94,6 +98,75 @@ func TestSDKDoesNotRetryAmbiguousCreation(t *testing.T) {
 	err := c.request(t.Context(), abs.POST, c.apps(), object{}, nil)
 	if err == nil || strings.Contains(err.Error(), "secret-token") || calls != 1 {
 		t.Fatalf("creation: calls=%d, error=%v", calls, err)
+	}
+}
+
+func TestSDKTokenAcquisitionFailure(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("Graph received a request after token acquisition failed")
+	}))
+	t.Cleanup(server.Close)
+	endpoint, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credential := &fake.TokenCredential{}
+	auth, err := graphauth.NewAzureIdentityAuthenticationProviderWithScopesAndValidHosts(credential, nil, []string{endpoint.Hostname()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := newSDKClient(server.URL, auth, server.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		want   string
+	}{
+		{"expired secret", 401, `{"error":"invalid_client","error_codes":[7000222],"error_description":"sensitive details"}`, "intune client secret expired (Entra HTTP 401, AADSTS7000222)"},
+		{"invalid secret", 400, `{"error_codes":[7000215]}`, "intune client secret is invalid (Entra HTTP 400, AADSTS7000215)"},
+		{"other Entra code", 400, `{"error_codes":[700016]}`, "intune authentication failed (Entra HTTP 400, AADSTS700016)"},
+		{"unstructured response", 503, "sensitive details", "intune authentication failed (Entra HTTP 503)"},
+		{"no response", 0, "", "intune authentication failed to acquire an access token"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			authErr := &azidentity.AuthenticationFailedError{}
+			if tc.status != 0 {
+				authErr.RawResponse = &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.body))}
+			}
+			credential.SetError(authErr)
+			if err := c.request(t.Context(), abs.POST, c.apps(), object{}, nil); err == nil || err.Error() != tc.want {
+				t.Fatalf("request error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestSDKGraphRequestFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		method abs.HttpMethod
+		status int
+		want   string
+	}{
+		{"token rejected", abs.GET, 401, "intune access token rejected (HTTP 401)"},
+		{"permission denied", abs.GET, 403, "intune permission denied (HTTP 403)"},
+		{"read interrupted", abs.GET, 0, "intune read request failed"},
+		{"write interrupted", abs.POST, 0, "intune request failed; remote outcome may be uncertain"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := sdkFixture(t, func(w http.ResponseWriter, _ *http.Request) {
+				if tc.status == 0 {
+					panic(http.ErrAbortHandler)
+				}
+				http.Error(w, "sensitive details", tc.status)
+			})
+			if err := c.request(t.Context(), tc.method, c.apps(), nil, nil); err == nil || err.Error() != tc.want {
+				t.Fatalf("request error = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 
@@ -226,7 +299,7 @@ func TestOpaqueClientKeepsStatusWithoutLeakingBody(t *testing.T) {
 	if err == nil {
 		t.Fatal("accepted failed request")
 	}
-	if got := graphError(t.Context(), err).Error(); got != "intune HTTP status 503" {
+	if got := graphError(t.Context(), abs.POST, err).Error(); got != "intune HTTP status 503" {
 		t.Fatalf("error=%s", got)
 	}
 }

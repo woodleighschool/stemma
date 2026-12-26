@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	abs "github.com/microsoft/kiota-abstractions-go"
 	"github.com/microsoft/kiota-abstractions-go/authentication"
@@ -115,7 +116,7 @@ func (c *client) request(ctx context.Context, method abs.HttpMethod, builder *ab
 	}
 	data, err := builder.RequestAdapter.SendPrimitive(ctx, info, "[]byte", nil)
 	if err != nil {
-		return graphError(ctx, err)
+		return graphError(ctx, method, err)
 	}
 	if result != nil && data != nil {
 		return json.Unmarshal(data.([]byte), result)
@@ -136,21 +137,54 @@ func (t boundedTransport) RoundTrip(request *http.Request) (*http.Response, erro
 // errNotFound lets a caller tell a missing resource from a failed request.
 var errNotFound = errors.New("intune HTTP status 404")
 
-func graphError(ctx context.Context, err error) error {
+func graphError(ctx context.Context, method abs.HttpMethod, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if authErr, ok := errors.AsType[*azidentity.AuthenticationFailedError](err); ok {
+		return entraError(authErr.RawResponse)
 	}
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return errors.New("intune response exceeds 8 MiB")
 	}
 	var apiErr interface{ GetStatusCode() int }
 	if errors.As(err, &apiErr) && apiErr.GetStatusCode() != 0 {
-		if apiErr.GetStatusCode() == http.StatusNotFound {
+		switch apiErr.GetStatusCode() {
+		case http.StatusUnauthorized:
+			return errors.New("intune access token rejected (HTTP 401)")
+		case http.StatusForbidden:
+			return errors.New("intune permission denied (HTTP 403)")
+		case http.StatusNotFound:
 			return errNotFound
 		}
 		return fmt.Errorf("intune HTTP status %d", apiErr.GetStatusCode())
 	}
+	if method == abs.GET {
+		return errors.New("intune read request failed")
+	}
 	return errors.New("intune request failed; remote outcome may be uncertain")
+}
+
+func entraError(response *http.Response) error {
+	if response == nil {
+		return errors.New("intune authentication failed to acquire an access token")
+	}
+	// Entra's free-text description can include tenant and application identifiers.
+	var details struct {
+		Codes []int `json:"error_codes"`
+	}
+	if err := runtime.UnmarshalAsJSON(response, &details); err == nil && len(details.Codes) > 0 {
+		code := details.Codes[0]
+		reason := "intune authentication failed"
+		switch code {
+		case 7000222:
+			reason = "intune client secret expired"
+		case 7000215:
+			reason = "intune client secret is invalid"
+		}
+		return fmt.Errorf("%s (Entra HTTP %d, AADSTS%d)", reason, response.StatusCode, code)
+	}
+	return fmt.Errorf("intune authentication failed (Entra HTTP %d)", response.StatusCode)
 }
 
 func (c *client) list(ctx context.Context, builder *abs.BaseRequestBuilder) ([]object, error) {
