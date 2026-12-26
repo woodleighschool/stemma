@@ -75,6 +75,21 @@ func TestAcquisitionRejectsAmbiguousResults(t *testing.T) {
 	}
 }
 
+func TestInterruptedRedirectIdentifiesOnlyTheFailingHost(t *testing.T) {
+	m := manager(t)
+	m.Client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "cdn.example" {
+			return nil, io.ErrUnexpectedEOF
+		}
+		location := "https://cdn.example/private-path?signature=secret"
+		return &http.Response{StatusCode: http.StatusFound, Header: http.Header{"Location": {location}}, Body: http.NoBody, Request: r}, nil
+	})
+	_, _, err := m.download(t.Context(), Download{URL: "https://vendor.example/app.pkg"}, nil)
+	if err == nil || err.Error() != "download cdn.example: unexpected EOF" {
+		t.Errorf("redirect failure: %v", err)
+	}
+}
+
 func TestDownloadRejectsHTTPSDowngrade(t *testing.T) {
 	for _, intermediate := range []bool{false, true} {
 		t.Run(fmt.Sprintf("intermediate=%t", intermediate), func(t *testing.T) {

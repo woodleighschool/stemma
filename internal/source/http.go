@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"mime"
-	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -164,9 +163,8 @@ func transportError(operation string, err error) error {
 		}
 		err = requestError.Err
 	}
-	// A dial failure often names only a CDN address. Identify the failing
-	// host without logging the signed URL that led to it.
-	if op, ok := errors.AsType[*net.OpError](err); ok && op.Op == "dial" && host != "" {
+	// A blocked downgrade already names both endpoints.
+	if host != "" && !errors.Is(err, errDowngrade) {
 		return fmt.Errorf("%s %s: %w", operation, host, err)
 	}
 	return fmt.Errorf("%s failed: %w", operation, err)
@@ -196,13 +194,15 @@ func diagnosticURL(address *url.URL) string {
 	return public.String()
 }
 
+var errDowngrade = errors.New("HTTPS downgrade blocked")
+
 func checkRedirect(allowHTTP bool) func(*http.Request, []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {
 			return errors.New("too many redirects")
 		}
 		if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" && (!allowHTTP || req.URL.Scheme != "http") {
-			return fmt.Errorf("HTTPS downgrade blocked: %s → %s", diagnosticURL(via[len(via)-1].URL), diagnosticURL(req.URL))
+			return fmt.Errorf("%w: %s → %s", errDowngrade, diagnosticURL(via[len(via)-1].URL), diagnosticURL(req.URL))
 		}
 		if req.URL.User != nil {
 			return errors.New("redirect URL must not contain user information")
