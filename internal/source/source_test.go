@@ -336,6 +336,9 @@ func TestRedirectFailureDoesNotExposeTemporaryCredentials(t *testing.T) {
 	if strings.Contains(err.Error(), "private-upload-token") || strings.Contains(err.Error(), "?token=") {
 		t.Fatalf("temporary credential leaked: %v", err)
 	}
+	if !strings.Contains(err.Error(), "download "+closed.Listener.Addr().String()+":") {
+		t.Fatalf("failed to identify the redirected host: %v", err)
+	}
 }
 
 func TestStableQueryRetainsOriginalURLAcrossRedirects(t *testing.T) {

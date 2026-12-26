@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -155,9 +156,18 @@ func stripPrivateHeaders(headers http.Header) {
 // net/url errors include raw redirect URLs, which may carry credentials. Keep
 // the cause; errors that name an endpoint use diagnosticURL.
 func transportError(operation string, err error) error {
+	var host string
 	var requestError *url.Error
 	for errors.As(err, &requestError) {
+		if address, parseErr := url.Parse(requestError.URL); parseErr == nil {
+			host = address.Host
+		}
 		err = requestError.Err
+	}
+	// A dial failure often names only a CDN address. Identify the failing
+	// host without logging the signed URL that led to it.
+	if op, ok := errors.AsType[*net.OpError](err); ok && op.Op == "dial" && host != "" {
+		return fmt.Errorf("%s %s: %w", operation, host, err)
 	}
 	return fmt.Errorf("%s failed: %w", operation, err)
 }
