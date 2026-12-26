@@ -263,10 +263,48 @@ func (transport releaseTransport) RoundTrip(request *http.Request) (*http.Respon
 	return transport.server.Client().Transport.RoundTrip(forwarded)
 }
 
+func TestRelativeInputsResolveFromTheirOwnDocuments(t *testing.T) {
+	m := manager(t)
+	inputs := map[string]map[string]plugin.Input{}
+	for _, base := range []string{"branding", "sounds"} {
+		dir := filepath.Join(m.Root, base, "Scripts")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "postinstall"), []byte(base), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		inputs[resource+base] = map[string]plugin.Input{
+			"script":  {Base: base, Resolver: "file", Config: map[string]any{"path": "Scripts/postinstall"}},
+			"scripts": {Base: base, Resolver: "local", Config: map[string]any{"base": "Scripts", "include": []string{"**"}}},
+		}
+	}
+	result, err := prepare(t, m, inputs, Options{Refresh: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, base := range []string{"branding", "sounds"} {
+		want := sha256.Sum256([]byte(base))
+		if got := result.File.Inputs[resource+base]["script"].Content.SHA256; got != hex.EncodeToString(want[:]) {
+			t.Errorf("wrong postinstall for %s: %s", base, got)
+		}
+	}
+	if result.File.Inputs[resource+"branding"]["scripts"].Content.SHA256 == result.File.Inputs[resource+"sounds"]["scripts"].Content.SHA256 {
+		t.Error("different script trees shared an input")
+	}
+	save(t, m, result.File)
+	if _, err := prepare(t, m, inputs, Options{}); err != nil {
+		t.Fatalf("cannot use the lock just written: %v", err)
+	}
+}
+
 func TestNamedLocalInputsCommitModesAndSymlinkTargets(t *testing.T) {
 	m := manager(t)
 	file := filepath.Join(m.Root, "postinstall")
-	if err := os.WriteFile(file, []byte("script"), 0o444); err != nil {
+	if err := os.WriteFile(file, []byte("script"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(file, 0o444); err != nil {
 		t.Fatal(err)
 	}
 	tree := filepath.Join(m.Root, "payload")

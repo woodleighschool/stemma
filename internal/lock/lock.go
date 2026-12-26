@@ -464,19 +464,24 @@ func Begin(ctx context.Context, root string, inputs map[string]map[string]plugin
 		mu    sync.Mutex
 		entry *source.Entry
 	}
+	type resolutionKey struct {
+		declaration string
+		request     [sha256.Size]byte
+	}
 	var shared sync.Map
 	acquire := func(ctx context.Context, resource string, input plugin.Input, entry source.Entry) (source.Entry, bool, error) {
 		version, declaration, err := m.Declaration(input)
 		if err != nil {
 			return source.Entry{}, false, err
 		}
-		// Two requests with the same reviewed declaration can authenticate
-		// differently. Only identical effective requests may share a result.
+		// The declaration accounts for document-relative paths but omits
+		// credentials. Input JSON includes credentials but omits the base path.
 		request, err := json.Marshal(input)
 		if err != nil {
 			return source.Entry{}, false, err
 		}
-		value, _ := shared.LoadOrStore(sha256.Sum256(request), &resolution{})
+		key := resolutionKey{declaration, sha256.Sum256(request)}
+		value, _ := shared.LoadOrStore(key, &resolution{})
 		r := value.(*resolution)
 		r.mu.Lock()
 		defer r.mu.Unlock()
