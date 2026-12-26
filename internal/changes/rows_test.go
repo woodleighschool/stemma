@@ -114,6 +114,22 @@ func TestInputRowsIdentifyChangedTrees(t *testing.T) {
 	}
 }
 
+func TestInputRefreshSeparatesSourceMetadataFromAnUpgrade(t *testing.T) {
+	old := entry("", "Client-6.3.dmg", "a", "https://vendor.test/Client-6.3.dmg")
+	current := entry("6.3", old.Content.Filename, "a", "https://cdn.test/Client-6.3.dmg")
+	change := []lock.InputChange{{Kind: lock.Refreshed, Before: old, After: current}}
+	if got := plain(InputRows(change, false, false)); got != "6.3 (metadata only)\n  origin changed\n" {
+		t.Errorf("refresh reads like a new download: %s", got)
+	}
+	if got := plain(InputRows(change, false, true)); !strings.Contains(got, "https://vendor.test/") || !strings.Contains(got, "https://cdn.test/") {
+		t.Errorf("verbose output lost the source change: %s", got)
+	}
+	change[0].Before, change[0].After = current, old
+	if got := plain(InputRows(change, false, false)); !strings.Contains(got, "version: 6.3 → (absent)") {
+		t.Errorf("lost version was hidden: %s", got)
+	}
+}
+
 func installer(before, after string) []plugin.Upload {
 	return []plugin.Upload{{Name: plugin.UploadInstaller, Filename: "app.pkg", Before: before, After: after}}
 }

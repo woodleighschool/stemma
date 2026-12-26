@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -139,8 +140,11 @@ func inputRow(change lock.InputChange, verbose bool) Row {
 		}
 	case lock.Refreshed:
 		row.Summary = Line{{Old, Text(identity(b, verbose))}}
-		if a.Version != b.Version {
+		if b.Version != "" && a.Version != b.Version && (verbose || a.Version != "") {
 			row.Summary = releaseChange(a, b, verbose)
+		}
+		if !verbose {
+			row.Summary = append(row.Summary, Span{Old, " (metadata only)"})
 		}
 	}
 	// A refresh without new bytes needs the field change to explain it.
@@ -154,9 +158,11 @@ func inputRow(change lock.InputChange, verbose bool) Row {
 	if change.After != nil {
 		after = entryFields(*change.After)
 	}
-	delete(before, "version")
-	delete(after, "version")
-	row.Details = fieldLines(before, after)
+	if b.Version != "" {
+		delete(before, "version")
+		delete(after, "version")
+	}
+	row.Details = fieldLines(before, after, verbose)
 	return row
 }
 
@@ -187,7 +193,7 @@ func identity(entry *source.Entry, verbose bool) string {
 // fieldLines are the differences between two entries' fields, one per changed
 // value. A declaration is a hash of the catalog's input; only that it changed
 // says anything.
-func fieldLines(before, after map[string]any) []Line {
+func fieldLines(before, after map[string]any, verbose bool) []Line {
 	var lines []Line
 	keys := maps.Clone(before)
 	if keys == nil {
@@ -203,9 +209,9 @@ func fieldLines(before, after map[string]any) []Line {
 		if !bok {
 			b = missing{}
 		}
-		if key == "declaration" {
-			if a != b {
-				lines = append(lines, Line{{Label, "declaration changed"}})
+		if key == "declaration" || key == "origin" && !verbose {
+			if !reflect.DeepEqual(a, b) {
+				lines = append(lines, Line{{Label, key + " changed"}})
 			}
 			continue
 		}

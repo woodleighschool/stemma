@@ -317,8 +317,9 @@ resources explicitly or adding `-v` / `--verbose` lists them individually.
 - `update` shows a source's version change, or its filename when unversioned.
   New bytes under the same version read `file changed`. Homebrew commit IDs
   appear when they distinguish releases or you use `--verbose`. Verbose output
-  adds changed lock fields. Changed plugin pins and removed lock documents
-  follow the resources.
+  adds changed lock fields, including the old and new sources when an origin
+  changes. `(metadata only)` means the bytes are unchanged. Changed plugin
+  pins and removed lock documents follow the resources.
 - `plan` and `apply` show the same changes. Their summaries distinguish
   proposed publications from completed ones. An installer upload at the same
   version is labelled `(same version)`, or `(same filename)` for Jamf packages.
