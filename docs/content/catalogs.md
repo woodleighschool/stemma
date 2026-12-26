@@ -5,13 +5,10 @@ documents. The Project owns composition, named destination connections, plugins
 and the [source-control integration](reconcile.md) of its repository. Resource
 documents describe individual builds or software items.
 
-Start with [our catalog](https://github.com/woodleighschool/stemma-catalog): its
-[Project](https://github.com/woodleighschool/stemma-catalog/blob/main/stemma.yaml),
-[software definitions](https://github.com/woodleighschool/stemma-catalog/tree/main/software)
-and [plugins](https://github.com/woodleighschool/stemma-catalog/tree/main/plugins)
-show how these pieces fit together. Adapt the destination connections and shared
-settings to your environment. For a minimal catalog built from scratch, follow
-[getting started](getting-started.md).
+[Getting started](getting-started.md) builds a minimal catalog with a local
+Munki repository. Keep an operational catalog private if its targets, reviewed
+versions or update history reveal information about your fleet. Locks record
+selected inputs. Only inventory can confirm what a device has installed.
 
 ## Files and identities
 

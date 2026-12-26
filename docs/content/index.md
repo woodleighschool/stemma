@@ -7,10 +7,8 @@ slug: /
 Stemma is a cross-platform software artifact pipeline. It downloads software,
 prepares installers and publishes them to software distribution systems.
 
-A **catalog** contains your software definitions, assets and destination settings.
-Stemma reads that catalog; it does not supply a collection of applications itself.
-[Our catalog](https://github.com/woodleighschool/stemma-catalog) is one example of
-how to organise those files.
+Your [catalog](catalogs.md) contains your software definitions, assets and
+destination settings. Keep it private when it describes your deployment policy.
 
 ## Start here
 

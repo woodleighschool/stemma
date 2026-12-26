@@ -121,7 +121,7 @@ const config: Config = {
           title: "Project",
           items: [
             { label: "Repository", href: "https://github.com/woodleighschool/stemma" },
-            { label: "Catalog", href: "https://github.com/woodleighschool/stemma-catalog" },
+            { label: "Releases", href: "https://github.com/woodleighschool/stemma/releases" },
           ],
         },
       ],

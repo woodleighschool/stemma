@@ -20,10 +20,6 @@ operating system; see [runtime requirements](limitations.md).
 
 ## Create a catalog
 
-[Our catalog](https://github.com/woodleighschool/stemma-catalog) is a starting
-point with software definitions and plugins. See [starting a catalog](catalogs.md)
-for its structure, or create a minimal one below.
-
 This walkthrough prepares Chrome for a local Munki repository. It needs no service
 credentials and does not install Chrome on the runner. For Windows and Intune,
 use the same command sequence with the [Intune example](intune-windows.md).

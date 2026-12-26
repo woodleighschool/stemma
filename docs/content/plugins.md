@@ -4,10 +4,7 @@ Plugins are executables that add resource kinds, input resolvers or destinations
 They use the same artifact and operation contracts as built-ins. A catalog can
 carry its own plugin files or select a published OCI bundle.
 
-Our catalog's [plugin setup](https://github.com/woodleighschool/stemma-catalog/blob/main/stemma.yaml)
-shows configured bundles. The [downloads plugin](https://github.com/woodleighschool/stemma-catalog/tree/main/plugins/downloads)
-includes vendor resolvers and instructions for both local builds and published
-bundles. To add your own operation, see [creating plugins](writing-plugins.md).
+To add your own operation, see [creating plugins](writing-plugins.md).
 
 ## Load a local plugin
 

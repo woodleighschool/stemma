@@ -26,16 +26,16 @@ Build macOS packages from Windows, create Intune `intunewin` files from macOS or
 
 ## 🚀 Usage
 
-Start with [stemma-catalog](https://github.com/woodleighschool/stemma-catalog).
-Follow its setup instructions, then run from the catalog:
+[Create a catalog](https://woodleighschool.github.io/stemma/getting-started)
+with a local Munki repository. From the catalog directory, run
 
 ```bash
-stemma prepare
+stemma update
 stemma plan
 ```
 
-`prepare` downloads and prepares the software; `plan` shows what would be published.
-Use `stemma apply` to publish after reviewing the result.
+Review the changed inputs in `stemma.lock/` and the proposed publications.
+Use `stemma apply` to publish the reviewed versions.
 
 ## 📖 Documentation
 

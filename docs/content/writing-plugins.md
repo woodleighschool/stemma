@@ -10,11 +10,8 @@ Pin the SDK in your plugin's dependencies. A plugin works with any Stemma that
 implements its operation kinds at the same interface versions; see
 [protocol and runtime](#protocol-and-runtime).
 
-Our catalog's [downloads plugin](https://github.com/woodleighschool/stemma-catalog/tree/main/plugins/downloads)
-is a working SDK example with typed resolvers, tests, Mise tasks and GoReleaser
-bundles. Its [setup guide](https://github.com/woodleighschool/stemma-catalog/blob/main/plugins/downloads/README.md)
-covers local builds and distribution. See [using plugins](plugins.md) for loading
-one into a catalog.
+See [using plugins](plugins.md) for loading local executables and published
+bundles into a catalog.
 
 ## Register a resource kind
 
