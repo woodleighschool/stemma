@@ -20,7 +20,7 @@ import (
 // Config holds the destination's connection settings.
 type Config struct {
 	URL    string `json:"url" jsonschema:"pattern=^https://" jsonschema_description:"HTTPS origin of the administrative API, without a path, query or credentials."`
-	APIKey string `json:"api_key" jsonschema:"minLength=1,writeOnly=true" jsonschema_description:"API key with software and package management access. Supply it through an environment reference."`
+	APIKey string `json:"api_key" jsonschema:"minLength=1,writeOnly=true" jsonschema_description:"API key with Munki software and package edit access. Targets also require label view access. Supply the key through an environment reference."`
 }
 
 // Validate requires an HTTPS origin and a key that fits in a header.
@@ -135,6 +135,9 @@ type StatusError struct {
 	Path   string
 	Status int
 }
+
+// HTTPStatus remains safe to report when the request path is private.
+func (err StatusError) HTTPStatus() int { return err.Status }
 
 func (err StatusError) Error() string {
 	return fmt.Sprintf("%s %s: HTTP %d", err.Method, err.Path, err.Status)

@@ -24,6 +24,7 @@ import (
 	"github.com/woodleighschool/stemma/internal/testutil/testarchive"
 	"github.com/woodleighschool/stemma/internal/testutil/testevidence"
 	"github.com/woodleighschool/stemma/internal/testutil/testproject"
+	"github.com/woodleighschool/stemma/internal/woodstar/api"
 	"github.com/woodleighschool/stemma/plugin"
 	"howett.net/plist"
 )
@@ -860,6 +861,9 @@ func TestPrivateDestinationFailureDoesNotEchoMetadata(t *testing.T) {
 			handler := func(ctx context.Context, req plugin.ReconcileRequest[json.RawMessage]) (plugin.ReconcileResponse, error) {
 				if req.Identity.Destination == "first" && req.Method == failure {
 					plugin.Logger(ctx).InfoContext(ctx, "Looking up label", "detail", secret)
+					if failure == "plan" {
+						return plugin.ReconcileResponse{}, fmt.Errorf("label %s: %w", secret, api.StatusError{Method: http.MethodGet, Path: "/labels/" + secret, Status: http.StatusForbidden})
+					}
 					return plugin.ReconcileResponse{}, fmt.Errorf("unknown label %q", secret)
 				}
 				return plugin.ReconcileResponse{Metadata: req.Metadata}, nil
@@ -878,6 +882,9 @@ func TestPrivateDestinationFailureDoesNotEchoMetadata(t *testing.T) {
 			}
 			if strings.Contains(logs.String()+err.Error()+string(data), secret) {
 				t.Fatal("environment value escaped through a destination diagnostic")
+			}
+			if failure == "plan" && (!strings.Contains(err.Error(), "HTTP 403") || !bytes.Contains(data, []byte("HTTP 403"))) {
+				t.Errorf("missing safe status in error or report: %v", err)
 			}
 			if !strings.Contains(err.Error(), "first") || !strings.Contains(err.Error(), "withheld") {
 				t.Errorf("missing failure context: %v", err)

@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -266,7 +265,7 @@ func (c *Client) transferBytes(ctx context.Context, target uploadTarget, body fu
 		return errors.New("installer transfer failed")
 	}
 	if !response.IsStatusSuccess() {
-		return fmt.Errorf("installer transfer returned HTTP %d", response.StatusCode())
+		return StatusError{Method: http.MethodPut, Path: "installer", Status: response.StatusCode()}
 	}
 	return nil
 }

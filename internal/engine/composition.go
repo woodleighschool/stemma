@@ -54,7 +54,14 @@ func (p destinationPlan) metadataError(err error) error {
 			return cause
 		}
 	}
-	return errors.New("destination failed (details withheld for environment-derived metadata)")
+	const withheld = "details withheld for environment-derived metadata"
+	var response interface{ HTTPStatus() int }
+	if errors.As(err, &response) {
+		if status := response.HTTPStatus(); status >= 100 && status <= 599 {
+			return fmt.Errorf("destination returned HTTP %d (%s)", status, withheld)
+		}
+	}
+	return errors.New("destination failed (" + withheld + ")")
 }
 
 // planDestinations checks the publication graph and the selected publications.

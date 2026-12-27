@@ -130,7 +130,8 @@ These publication relationships are separate from immutable
 
 The built-in `woodstar` destination publishes Munki packages through the
 administrative API. Use the server's HTTPS origin and an account with
-permission to manage Munki software and packages.
+permission to edit Munki software and packages. If you set `targets`, the
+account also needs permission to view labels.
 
 ```yaml
 spec:

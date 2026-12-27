@@ -3034,7 +3034,7 @@
               "type": "string"
             }
           ],
-          "description": "API key with software and package management access. Supply it through an environment reference.",
+          "description": "API key with Munki software and package edit access. Targets also require label view access. Supply the key through an environment reference.",
           "writeOnly": true
         },
         "url": {
