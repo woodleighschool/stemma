@@ -1,5 +1,15 @@
 # Getting started
 
+Create a private repository from the
+[catalog template](https://github.com/woodleighschool/stemma-catalog-template)
+and use the Stemma version pinned in its Mise configuration. The
+[first plan](https://github.com/woodleighschool/stemma-catalog-template#first-plan)
+packages a Help Desk shortcut from a local file and works offline after setup.
+
+The walkthrough below starts with an empty repository and a Chrome installer.
+
+## Install Stemma
+
 Install a binary for your runner's operating system and architecture from
 [Releases](https://github.com/woodleighschool/stemma/releases), and put `stemma`
 (`stemma.exe` on Windows) on your `PATH`. To use the current source checkout, see
@@ -20,9 +30,9 @@ operating system; see [runtime requirements](limitations.md).
 
 ## Create a catalog
 
-This walkthrough prepares Chrome for a local Munki repository. It needs no service
-credentials and does not install Chrome on the runner. For Windows and Intune,
-use the same command sequence with the [Intune example](intune-windows.md).
+Prepare Chrome for a local Munki repository without service credentials or
+installing Chrome on the runner. For Windows and Intune, use the same command
+sequence with the [Intune example](intune-windows.md).
 
 Create a directory and initialise Git:
 

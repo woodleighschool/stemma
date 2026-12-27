@@ -8,11 +8,14 @@ Stemma is a cross-platform software artifact pipeline. It downloads software,
 prepares installers and publishes them to software distribution systems.
 
 Your [catalog](catalogs.md) contains your software definitions, assets and
-destination settings. Keep it private when it describes your deployment policy.
+destination settings. Create a private repository from the
+[catalog template](https://github.com/woodleighschool/stemma-catalog-template)
+to try a local Munki plan without service credentials.
 
 ## Start here
 
 - [Getting started](getting-started.md): prepare an application and see what would be published.
+- [Catalog skill and MCP tools](commands.md#agents) for coding agents.
 - [MacSoftware](mac-software.md): vendor PKGs, applications in ZIPs and DMGs, and script-only items.
 - [WindowsSoftware](windows-software.md): MSI and EXE installers, setup directories and accompanying files.
 - [BuildMacPkg](building-packages.md): fonts, branding and other custom payloads.

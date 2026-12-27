@@ -5,10 +5,14 @@ documents. The Project owns composition, named destination connections, plugins
 and the [source-control integration](reconcile.md) of its repository. Resource
 documents describe individual builds or software items.
 
-[Getting started](getting-started.md) builds a minimal catalog with a local
-Munki repository. Keep an operational catalog private if its targets, reviewed
-versions or update history reveal information about your fleet. Locks record
-selected inputs. Only inventory can confirm what a device has installed.
+The [catalog template](https://github.com/woodleighschool/stemma-catalog-template)
+includes a [local package build](https://github.com/woodleighschool/stemma-catalog-template/blob/main/software/help-desk/help-desk.yaml)
+and [Mac and Windows declarations for Zoom](https://github.com/woodleighschool/stemma-catalog-template/blob/main/software/zoom.yaml).
+[Getting started](getting-started.md) builds a minimal catalog from scratch.
+
+Keep an operational catalog private if its targets, reviewed versions or
+update history reveal information about your fleet. Locks record selected
+inputs. Only inventory can confirm what a device has installed.
 
 ## Files and identities
 
@@ -235,7 +239,7 @@ The language server applies a modeline to one document, so a file holding severa
 repeats it after each `---`. A comment above a `---` belongs to the document
 before it.
 
-For agents, [`stemma mcp`](commands.md#agents) exposes the same contracts through
+For agents, [`stemma mcp`](commands.md#mcp-server) exposes the same contracts through
 its `describe` tool, including field descriptions from built-ins and plugins.
 
 Regenerate the editor schema when operation or plugin contracts change. Destination

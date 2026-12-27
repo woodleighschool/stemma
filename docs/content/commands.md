@@ -182,18 +182,35 @@ proposes lock updates as pull requests in one finite run. The Project's
 
 ## Agents
 
+The [Stemma catalog skill](https://github.com/woodleighschool/stemma/tree/main/skills/stemma-catalog)
+guides a coding agent through source discovery, installer inspection and deployment
+checks. Install it from your catalog directory and select the agents you use.
+
+```sh
+npx skills add woodleighschool/stemma --skill stemma-catalog
+```
+
+Keep local policy in the catalog's `AGENTS.md`, including supported platforms,
+assignment rules and naming conventions. The skill works with the Stemma CLI
+or a connected MCP server.
+
+### MCP server
+
+For an MCP client, use the catalog directory as the working directory and run
+
 ```sh
 stemma mcp
 ```
 
-`mcp` serves the catalog's tools to an agent over the Model Context Protocol on
-standard input and output. `describe` answers what documents can declare, from
-the built-in operations and the catalog's plugins; `inspect` reads a named input's
-static facts before a build; `prepare` tries documents
-against their current sources without the lock and reports the inspected
-artifact, its signer and each destination's `publications`; `update`, `icon` and `check` match the commands. A
-relative `from` given to `icon` starts at the catalog root. No tool contacts a
-destination.
+The server uses standard input and output. Its tools never contact destinations.
+
+- `describe` lists fields from built-in operations and the catalog's plugins.
+- `inspect` reads a named input's static facts before a build.
+- `prepare` tries the current sources without writing input locks. It reports
+  the inspected artifact, its signer and each destination's `publications`.
+- `update` writes input locks. `icon` writes artwork and resolves a relative
+  `from` path against the catalog root.
+- `check` validates the catalog and prepares changes since a Git revision.
 
 ## Inspection and configuration
 

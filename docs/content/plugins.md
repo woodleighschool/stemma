@@ -133,7 +133,7 @@ while the plugin's version matches its own, so a plugin built for another Stemma
 keeps the operations whose versions still match. The others fail only the
 commands that use them, naming both versions. A plugin that does not load fails
 the same way. `stemma schema` describes every operation, so it fails until all of
-them are usable; the `describe` tool of [`stemma mcp`](commands.md#agents) lists
+them are usable; the `describe` tool of [`stemma mcp`](commands.md#mcp-server) lists
 the unusable ones beside the others.
 
 ## Configure an operation

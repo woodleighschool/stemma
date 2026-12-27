@@ -26,8 +26,11 @@ Build macOS packages from Windows, create Intune `intunewin` files from macOS or
 
 ## 🚀 Usage
 
-[Create a catalog](https://woodleighschool.github.io/stemma/getting-started)
-with a local Munki repository. From the catalog directory, run
+Start with the [catalog template](https://github.com/woodleighschool/stemma-catalog-template)
+or [create a catalog from scratch](https://woodleighschool.github.io/stemma/getting-started).
+Both use a local Munki repository.
+
+From the catalog directory, check for new releases and preview publication.
 
 ```bash
 stemma update
@@ -41,6 +44,7 @@ Use `stemma apply` to publish the reviewed versions.
 
 - [Getting started](https://woodleighschool.github.io/stemma/getting-started)
 - [Starting a catalog](https://woodleighschool.github.io/stemma/catalogs)
+- [Catalog skill](skills/stemma-catalog/SKILL.md) and [agent setup](https://woodleighschool.github.io/stemma/commands#agents)
 - [Mac software](https://woodleighschool.github.io/stemma/mac-software) and [Windows software](https://woodleighschool.github.io/stemma/windows-software)
 - [Creating plugins](https://woodleighschool.github.io/stemma/writing-plugins)
 
