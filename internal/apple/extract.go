@@ -192,19 +192,18 @@ func writeBundleFile(bundle *os.Root, name string, entry cpioEntry, r io.Reader)
 	if err := bundle.MkdirAll(path.Dir(name), 0o700); err != nil {
 		return err
 	}
-	out, err := bundle.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, entry.perm()|0o600)
+	out, err := bundle.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
-	n, err := io.CopyN(out, r, entry.size)
+	if _, err = io.CopyN(out, r, entry.size); err == nil {
+		err = out.Chmod(entry.perm() | 0o600)
+	}
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
 	}
 	if err != nil {
 		return fmt.Errorf("CPIO %s: %w", entry.name, err)
-	}
-	if n != entry.size {
-		return fmt.Errorf("CPIO %s: short content", entry.name)
 	}
 	return nil
 }

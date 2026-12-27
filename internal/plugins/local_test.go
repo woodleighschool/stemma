@@ -3,6 +3,7 @@ package plugins
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/oras-project/oras-go/v3/content/memory"
 	"github.com/woodleighschool/stemma/internal/cas"
 	"github.com/woodleighschool/stemma/internal/config"
+	"github.com/woodleighschool/stemma/internal/fileio"
 )
 
 func TestLocalSnapshot(t *testing.T) {
@@ -104,6 +106,53 @@ func TestLocalSnapshot(t *testing.T) {
 				t.Fatalf("update installed %q: %v", data, err)
 			}
 		})
+	}
+}
+
+func TestLocalBundleTracksGitExecutableBits(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no POSIX executable bit")
+	}
+	root := t.TempDir()
+	plugin := filepath.Join(root, "tool", "plugin")
+	helper := filepath.Join(root, "tool", "data", "config")
+	for path, mode := range map[string]os.FileMode{plugin: 0o755, helper: 0o644} {
+		if err := fileio.Write(path, []byte("fixture"), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dir := range []string{filepath.Dir(plugin), filepath.Dir(helper)} {
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cache, err := cas.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := New(cache, true)
+	declaration := config.Plugin{Path: "tool"}
+	first, lock, err := store.Load(t.Context(), root, declaration, Entry{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, mode := range map[string]os.FileMode{
+		filepath.Dir(plugin): 0o700, filepath.Dir(helper): 0o700, plugin: 0o700, helper: 0o600,
+	} {
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store.Verify = true
+	second, _, err := store.Load(t.Context(), root, declaration, lock, false)
+	if err != nil || second.Manifest != first.Manifest {
+		t.Fatalf("restricted checkout changed plugin identity: %v, %v", second, err)
+	}
+	if err := os.Chmod(helper, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.Load(t.Context(), root, declaration, lock, false); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatalf("newly executable helper accepted by existing lock: %v", err)
 	}
 }
 

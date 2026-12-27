@@ -21,18 +21,32 @@ const SymlinkMode = 0o755
 // Pack writes a canonical TAR tree, retaining bytes, file and directory modes,
 // and confined symlink targets. Symlink permissions are normalized to 0755.
 func Pack(ctx context.Context, root string, output io.Writer) error {
+	return packDir(ctx, root, output, false)
+}
+
+// PackGitTree keeps only the executable bit Git tracks for regular files.
+// Two checkouts with different umasks produce the same archive.
+func PackGitTree(ctx context.Context, root string, output io.Writer) error {
+	return packDir(ctx, root, output, true)
+}
+
+func packDir(ctx context.Context, root string, output io.Writer, gitModes bool) error {
 	scoped, err := os.OpenRoot(root)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = scoped.Close() }()
-	return PackSelected(ctx, scoped, nil, output)
+	return packSelected(ctx, scoped, nil, output, gitModes)
 }
 
 // PackSelected writes selected entries and their parent directories in canonical
 // order. Nil names selects the whole scoped root; directory names alone do not
 // select their contents. Symlink parents are rejected rather than dereferenced.
 func PackSelected(ctx context.Context, root *os.Root, names []string, output io.Writer) error {
+	return packSelected(ctx, root, names, output, false)
+}
+
+func packSelected(ctx context.Context, root *os.Root, names []string, output io.Writer, gitModes bool) error {
 	var selected map[string]bool
 	if names != nil {
 		selected = map[string]bool{}
@@ -102,8 +116,13 @@ func PackSelected(ctx context.Context, root *os.Root, names []string, output io.
 			return err
 		}
 		h.Name = name
-		if h.Typeflag == tar.TypeSymlink {
+		switch {
+		case h.Typeflag == tar.TypeSymlink:
 			h.Mode = SymlinkMode
+		case gitModes && (info.IsDir() || h.Mode&0o100 != 0):
+			h.Mode = 0o755
+		case gitModes:
+			h.Mode = 0o644
 		}
 		h.ModTime = time.Unix(0, 0)
 		h.AccessTime = time.Time{}

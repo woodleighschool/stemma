@@ -113,8 +113,8 @@ func (s *Store) Load(ctx context.Context, root string, declaration config.Plugin
 	return Bundle{Manifest: identity, Executable: executable}, entry, nil
 }
 
-// snapshot hashes the local file or directory at path as it is now: a file's
-// bytes, or a directory's canonical archive.
+// snapshot hashes file bytes or the directory as tracked by Git. The root
+// itself is always installed as an executable or a searchable directory.
 func snapshot(ctx context.Context, path string) (source.Content, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -125,20 +125,20 @@ func snapshot(ctx context.Context, path string) (source.Content, error) {
 	if err != nil {
 		return source.Content{}, err
 	}
-	content := source.Content{Filename: filepath.Base(path), Tree: info.IsDir(), Mode: uint32(info.Mode().Perm())}
+	content := source.Content{Filename: filepath.Base(path), Tree: info.IsDir(), Mode: 0o755}
+	h := sha256.New()
 	switch {
 	case info.IsDir():
-		content.SHA256, err = treeDigest(ctx, path)
+		err = archive.PackGitTree(ctx, path, h)
 	case info.Mode().IsRegular():
 		if err := archive.CheckXattrs(ctx, f); err != nil {
 			return source.Content{}, err
 		}
-		h := sha256.New()
 		_, err = io.Copy(h, fileio.Reader{Context: ctx, Reader: f})
-		content.SHA256 = hex.EncodeToString(h.Sum(nil))
 	default:
 		err = errors.New("plugin path is not a regular file or directory")
 	}
+	content.SHA256 = hex.EncodeToString(h.Sum(nil))
 	return content, err
 }
 
@@ -153,7 +153,7 @@ func (s *Store) stageLocal(ctx context.Context, path string, content source.Cont
 			return err
 		}
 		defer func() { _ = os.Remove(packed.Name()) }()
-		err = archive.Pack(ctx, path, io.MultiWriter(packed, h))
+		err = archive.PackGitTree(ctx, path, io.MultiWriter(packed, h))
 		if closeErr := packed.Close(); err == nil {
 			err = closeErr
 		}

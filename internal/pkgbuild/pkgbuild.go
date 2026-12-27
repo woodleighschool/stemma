@@ -378,6 +378,8 @@ func writeTree(ctx context.Context, source *os.Root, prefix, destination string,
 		permissions := uint32(info.Mode().Perm())
 		if attrs.Mode != nil {
 			permissions = *attrs.Mode
+		} else if link != "" {
+			permissions = archive.SymlinkMode
 		}
 		if scripts && info.Mode().IsRegular() && (relative == "preinstall" || relative == "postinstall") {
 			if size > MaxScriptSize {

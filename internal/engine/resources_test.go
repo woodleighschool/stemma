@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/woodleighschool/stemma/internal/cas"
+	"github.com/woodleighschool/stemma/internal/fileio"
 	"github.com/woodleighschool/stemma/internal/lock"
 	"github.com/woodleighschool/stemma/internal/source"
 	"github.com/woodleighschool/stemma/internal/testutil/testevidence"
@@ -65,7 +66,7 @@ func TestPreparationTreeLeaseContract(t *testing.T) {
 					t.Fatal(err)
 				}
 				directory := t.TempDir()
-				if err := os.WriteFile(filepath.Join(directory, "data"), []byte("original"), 0o640); err != nil {
+				if err := fileio.Write(filepath.Join(directory, "data"), []byte("original"), 0o640); err != nil {
 					t.Fatal(err)
 				}
 				ref, err := importPath(t.Context(), store, directory, true)

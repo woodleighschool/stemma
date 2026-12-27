@@ -10,6 +10,7 @@ import (
 
 	"github.com/deploymenttheory/go-macos-pkg/pkg/xar"
 	"github.com/woodleighschool/stemma/internal/apple"
+	"github.com/woodleighschool/stemma/internal/fileio"
 	"github.com/woodleighschool/stemma/internal/pkgbuild"
 	"github.com/woodleighschool/stemma/internal/signature"
 	"github.com/woodleighschool/stemma/plugin"
@@ -23,7 +24,7 @@ func fixture(t *testing.T) (Spec, map[string]plugin.Artifact) {
 	}
 	files := map[string]string{"fonts/Example.otf": "synthetic font bytes", "postinstall": "#!/bin/sh\nexit 93\n"}
 	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(name)), []byte(content), 0o640); err != nil {
+		if err := fileio.Write(filepath.Join(root, filepath.FromSlash(name)), []byte(content), 0o640); err != nil {
 			t.Fatal(err)
 		}
 	}

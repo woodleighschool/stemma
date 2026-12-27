@@ -19,7 +19,9 @@ spec:
 
 `path` selects an executable or a directory containing `plugin` (`plugin.exe` on
 Windows). A directory can include helper files. Set `entrypoint` to a relative
-path within that directory if its executable has another name.
+path within that directory if its executable has another name. Stemma tracks
+the executable bit on bundled files, so checkouts with different umasks
+share a lock.
 
 Relative paths resolve from the Project. Absolute paths can select code outside
 the catalog. Stemma does not build a plugin from a source checkout: build its
