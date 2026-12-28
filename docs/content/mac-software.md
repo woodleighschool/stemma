@@ -4,7 +4,7 @@ Use `MacSoftware` for an existing installer or application. Stemma selects the
 application, inspects its metadata and prepares content suitable for publication.
 Use [BuildMacPkg](building-packages.md) when you need to construct a custom payload.
 
-## Start with the vendor's installer
+## Vendor Installers
 
 | Source                                     | What Stemma prepares                                                          |
 | ------------------------------------------ | ----------------------------------------------------------------------------- |
@@ -36,7 +36,7 @@ spec:
 This assumes an `Assets/Example.dmg` beside the document and a Project connection
 named `munki`. Substitute your application's actual path.
 
-## Publish an application from an archive
+## Apps from Archives
 
 By default, a vendor's PKG or DMG keeps its original bytes. An application that
 arrives on its own, in a ZIP or TAR archive or as a committed `.app` tree, is
@@ -70,7 +70,7 @@ publishes the image as `type: dmg`. The application installs to
 [Signature](#signature) verifies the application; the image is a container and
 carries no signature of its own.
 
-### Compress the image
+### Disk Image Compression
 
 `disk_image.compression` controls how a disk image created by Stemma is compressed:
 
@@ -104,7 +104,7 @@ building.
 `disk_image` applies only when Stemma creates the image. Vendor DMGs and PKGs keep
 their original bytes, so declaring `disk_image` for one causes preparation to fail.
 
-## Publish an application in a package
+## Packaging an App (PKG) {/* #publish-an-application-in-a-package */}
 
 `package` publishes the selected application in a new component PKG. It applies
 wherever the application comes from: an archive, a tree or a vendor DMG.
@@ -148,7 +148,7 @@ The package has no scripts and no other payload;
 bytes, so `package` fails for one, and it doesn't combine with `package_path` or
 `disk_image`.
 
-## Select an application once
+## App Selection {/* #select-an-application-once */}
 
 Inspection lists every application and package in the installer. Disk images and
 archives containing one application select it automatically. Packages default to
@@ -184,7 +184,7 @@ when the publisher's build number is the version you need to manage.
 For an existing PKG, Stemma does not rewrite its payload to match a declared
 endpoint path. Keep that path consistent with the vendor installer.
 
-## Detect several applications
+## Detecting Multiple Apps {/* #detect-several-applications */}
 
 `application` selects the one application whose version the software takes. To
 detect a suite by several applications, name them under `subjects` and list them
@@ -220,7 +220,7 @@ remain unchanged.
 State a version that changes with each release when the earlier one should stay
 published beside it.
 
-## Select a nested installer
+## Nested Installers
 
 A driver download such as Wacom can contain a PKG inside a DMG. When the image or
 archive holds more than one application or package, select the installer by its
@@ -266,7 +266,7 @@ spec:
 Changing `minimum_os` reuses prepared installers. Each destination maps the value
 to its own field, as described in [publishing](publishing.md).
 
-## Publish without an installer
+## Items Without Installers (nopkg) {/* #publish-without-an-installer */}
 
 Munki `nopkg` items need no fake source or package:
 

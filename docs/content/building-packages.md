@@ -5,7 +5,7 @@ branding assets, configuration files or a package containing installer scripts.
 An ordinary vendor application usually belongs in [MacSoftware](mac-software.md),
 which can also [publish it in a package](mac-software.md#publish-an-application-in-a-package).
 
-## Package a directory
+## Packaging a Directory (Fonts) {/* #package-a-directory */}
 
 Place your fonts in `Fonts/` beside this file. The first document builds the
 package; the second publishes its `installer` output:
@@ -52,7 +52,7 @@ stemma plan MacSoftware/fonts
 The build runs first. It can also run alone with `stemma prepare BuildMacPkg/fonts`.
 Building does not require a destination.
 
-## Describe the payload
+## Payload Layout
 
 Payload keys are installation paths relative to the package's `/` installation
 root. Each entry can select an input file or tree, select a path within an input,
@@ -87,7 +87,7 @@ package root; loops and symlink destination parents are rejected. `$input`,
 directory. Existing confined relative symlinks in selected inputs are preserved. Extended attributes, ACLs and resource forks are not
 carried into new payload trees. Vendor installers retain their original bytes.
 
-## Select contents from an input
+## Input Paths
 
 An omitted `path` uses the original input. For a file, this preserves its bytes;
 for a directory, it copies the directory tree. An explicit `path` selects an exact
@@ -120,7 +120,7 @@ build workspace. DMG members are read through the disk-image reader without
 mounting the image or expanding unrelated files. Temporary build files disappear
 when preparation finishes.
 
-## Include installer scripts and resources
+## Installer Scripts & Resources
 
 `scripts` maps names in the package's temporary Scripts area to literal text or
 input selections. Root files named `preinstall` and `postinstall` become executable
@@ -213,7 +213,7 @@ cover its selected content. Vendor-specific
 discovery and other metadata extraction belong in a resolver or resource plugin.
 Set `package.filename` only when the default output name needs to be overridden.
 
-## Wrap a selected installer
+## Wrapping an Installer {/* #wrap-a-selected-installer */}
 
 An input can be another resource's output instead of a source. A `MacSoftware`
 resource without destinations selects a vendor installer, and the build carries
@@ -253,10 +253,10 @@ spec:
 The input is the PKG that `package_path` selected, whatever its name in the image,
 and `inputs.installer.version` is the version that resource derived, including one
 taken from a [selected application](mac-software.md#select-an-application-once).
-A third document publishes the build, as in [Package a directory](#package-a-directory).
+A third document publishes the build, as in the [fonts example](#package-a-directory).
 The source lock belongs to the `MacSoftware` resource.
 
-## Compress the payload
+## Payload Compression {/* #compress-the-payload */}
 
 `package.compression` controls how the package payload is compressed:
 
@@ -284,7 +284,7 @@ with 16 MiB independently compressed blocks. Stemma needs 5–9x the CPU to read
 an xz payload during operations such as `MacSoftware` inspection. The
 Scripts archive remains gzip-compressed, matching `pkgbuild`.
 
-## Verify the wrapped input
+## Verifying the Wrapped Installer {/* #verify-the-wrapped-input */}
 
 `signatures` asserts the signing state of subjects the resolved payload and scripts
 layout consumes:

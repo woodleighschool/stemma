@@ -1,4 +1,4 @@
-# Windows apps in Intune
+# Windows Apps in Intune
 
 Publish a [WindowsSoftware](windows-software.md) installer or setup directory as
 an Intune Win32 app. The destination creates the `.intunewin` upload envelope
@@ -8,7 +8,7 @@ to this destination.
 See [publishing](publishing.md#intune) for authentication, assignments and
 publication identity.
 
-## Configure Intune
+## Intune Setup {/* #configure-intune */}
 
 Start a Project with these connection settings and shared Win32 defaults:
 
@@ -55,7 +55,7 @@ needs Graph application permissions appropriate to app management; see
 installation context to match the vendor and your devices; an x64 app that should
 also install on Arm devices lists `[x64, arm64]`.
 
-## Publish an enterprise MSI
+## Enterprise MSI (Chrome)
 
 Save as `software/chrome.yaml`:
 
@@ -101,7 +101,7 @@ destinations:
 Values are quoted in name order, with a quote inside a value doubled. Set
 `msi_properties` or a complete `install_command`, not both.
 
-## Publish an EXE
+## EXE (VS Code)
 
 EXE switches are vendor-specific. This uses VS Code's **system** installer, its
 [documented Inno Setup support](https://code.visualstudio.com/docs/setup/windows)
@@ -136,7 +136,7 @@ version. To manage a minimum version, use `property: version` with a `value`
 matching the installed file's version, or omit `value` when the source reports the
 installer's version. Stemma does not infer EXE commands or detection.
 
-## Accompanying files
+## Accompanying Files
 
 [WindowsSoftware](windows-software.md#include-accompanying-files) assembles the
 setup directory, including transforms and wrapper scripts. Intune uploads the
@@ -153,7 +153,7 @@ destinations:
 MSI defaults apply when the setup file is an MSI. A wrapper script needs explicit
 commands and detection for the product it installs.
 
-## Choose installed-product evidence
+## App Detection {/* #choose-installed-product-evidence */}
 
 An MSI's ProductCode identifies a product release, not the stable Stemma item or
 Intune app. A major upgrade may change ProductCode while publication still updates

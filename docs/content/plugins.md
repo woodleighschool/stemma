@@ -1,4 +1,4 @@
-# Using plugins
+# Using Plugins
 
 Plugins are executables that add resource kinds, input resolvers or destinations.
 They use the same artifact and operation contracts as built-ins. A catalog can
@@ -6,7 +6,7 @@ carry its own plugin files or select a published OCI bundle.
 
 To add your own operation, see [creating plugins](writing-plugins.md).
 
-## Load a local plugin
+## Local Plugins
 
 Add it to the Project:
 
@@ -37,7 +37,7 @@ plugin does not load, and commands that use it fail, until `stemma plugins updat
 or `stemma update` locks it again. Local plugins need no registry or container
 runtime.
 
-## Load an OCI bundle
+## OCI Bundles
 
 ```yaml
 spec:
@@ -59,7 +59,7 @@ again. Stemma never moves a declaration to another release.
 Private registries use Docker/ORAS registry credentials. `stemma plugins publish`
 creates these indexes; see [creating plugins](writing-plugins.md#distribute-a-bundle).
 
-## Inspect plugins
+## Inspecting Plugins
 
 ```sh
 stemma plugins list
@@ -138,7 +138,7 @@ the same way. `stemma schema` describes every operation, so it fails until all o
 them are usable; the `describe` tool of [`stemma mcp`](commands.md#mcp-server) lists
 the unusable ones beside the others.
 
-## Configure an operation
+## Operation Settings
 
 The plugin's descriptor supplies operation names, resource kinds, schemas and
 runner requirements. Installing a plugin does not automatically configure a

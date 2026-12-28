@@ -1,4 +1,4 @@
-# Apple fixtures
+# Apple Fixtures
 
 Rebuild from this directory on macOS with Xcode's command-line tools and the
 Developer ID identities below. The apps cover ad-hoc, Developer ID and nested

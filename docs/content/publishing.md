@@ -1,31 +1,22 @@
-# Publishing software
+# Publishing Software
 
-A destination connection belongs to the Project. Each software document supplies
-destination settings under that connection's alias. An alias can be any useful name;
-its `operation` selects the implementation.
+Define each connection once in `stemma.yaml`. The `operation` selects the service. Refer to the connection by name in each software document.
 
-Use `stemma plan` to read a destination and see proposed changes. `stemma apply`
-re-observes and reconciles it. Both require prepared, reviewed input locks. Stemma
-reconciles destinations independently; publication to several services is not one
-transaction.
+`stemma plan` reads each destination and shows the changes for the locked inputs. `stemma apply` checks the destination again before writing. Each destination is independent. A failed Intune upload leaves an earlier Munki import in place.
 
 Mac installer outputs use `<name>-<version>.<ext>`, with a digest prefix when no
 version is available. `BuildMacPkg` can override the filename. Intune Win32
 envelopes follow the same naming convention while preserving setup filenames
 inside the payload. Input filenames and publication names are independent.
 
-## Native fields and derived values
+## Native Fields & Derived Values
 
-Stemma derives supported fields from the selected artifact. Values you set take
-precedence. For fields you manage:
+An explicit value takes precedence over one derived from the installer.
 
-- Omitted fields are left unchanged unless derivation owns them.
-- Supported null values clear a field.
-- Supplied lists replace the complete collection, including an empty list.
+- Omit a field to leave it unchanged, unless Stemma derives that field. If a derived value disappears, Stemma clears the field or reports an error when the destination requires it.
+- Use `null` to clear a field that supports it.
+- Supply a list to replace the whole collection. An empty list clears it.
 
-A field you set or derivation owns is managed. Missing derived values clear the
-field, or fail publication if the destination requires a value. Other fields
-remain unchanged.
 For example, omitting Intune `assignments` preserves existing assignments. It does
 not assert that an app is unassigned. Likewise, removing a field from YAML is not
 an instruction to clear its remote value unless derivation owns it. To publish a
@@ -94,7 +85,7 @@ For source-free script items, see [nopkg](mac-software.md#publish-without-an-ins
 Native endpoint behaviour is described in the
 [Munki documentation](https://github.com/munki/munki/wiki).
 
-## Publication relationships
+## Publication Relationships
 
 Munki `requires` and `update_for` accept native strings or explicit resource
 references. Built-in Munki and the Woodstar destination use the same syntax:
@@ -301,7 +292,7 @@ a script changes without showing it. A DMG app has no scripts; publish its
 application [in a package](mac-software.md#publish-an-application-in-a-package)
 to use them. A line-of-business app has none either.
 
-### Intune relationships
+### Dependencies & Supersedence {/* #intune-relationships */}
 
 Dependencies and supersedence connect compatible Win32 apps on the same Project
 connection:
@@ -372,7 +363,7 @@ requires a Jamf distribution configuration supporting the package upload API.
 Install policies handle first installs, Self Service and enrollment workflows;
 the patch policy updates Macs that already have the software.
 
-### Install policies
+### Install Policies
 
 ```yaml
 destinations:
@@ -421,7 +412,7 @@ category also defaults to the package category, and `null` removes either
 category. Omitting `icon` leaves existing artwork unchanged. Other omitted
 settings, including scripts and restarts, keep their Jamf values.
 
-### Patch policy
+### Patch Policy
 
 ```yaml
 destinations:
@@ -476,7 +467,7 @@ one, as when the catalog returns to an earlier release.
 Retention preserves every package still linked by a patch title, even with
 `keep: 1`. Policies omitted from the declaration remain unchanged.
 
-### Names and privileges
+### Names & Privileges
 
 Categories, patch titles and scope objects are named exactly as in Jamf. Each
 name must match exactly one object, or publication fails before anything is
@@ -500,7 +491,7 @@ features. Uploading Self Service icons requires no privileges.
 | Scope naming network segments | `Read Network Segments`                                                                        |                                                  |
 | Retention (`retention`)       | `Read Policies`, `Read Computer PreStage Enrollments`, `Read Patch Management Software Titles` | `Delete Packages`                                |
 
-## Identity and retention
+## Identity & Retention {/* #identity-and-retention */}
 
 Destinations identify publications from native keys or markers. Planning and
 applying need no local publication state.

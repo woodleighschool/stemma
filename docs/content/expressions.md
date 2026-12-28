@@ -10,7 +10,7 @@ version: "{{ facts.app.app.version }}-1"
 description: "Vendor release {{ evidence.vendor.release.version }}"
 ```
 
-## Values and text
+## Values & Text
 
 An expression occupying the whole YAML value retains its result type: string,
 boolean, number, null, list or object. Surrounding text produces a string; embedded
@@ -36,7 +36,7 @@ description: '\{{ not_an_expression }}'
 This publishes the literal text `{{ not_an_expression }}`. Ordinary shell
 substitutions inside script text remain shell syntax.
 
-## Available data
+## Available Data
 
 | Context    | Contents                                                                                     | Available when                |
 | ---------- | -------------------------------------------------------------------------------------------- | ----------------------------- |
@@ -81,7 +81,7 @@ destinations:
 A package with no product version whose components carry different versions has
 no version of its own; this takes one component's.
 
-## Missing and null values
+## Missing & Null Values
 
 A required lookup fails if its key is absent. Use CEL optional selection when an
 absent value has a deliberate fallback:
@@ -101,7 +101,7 @@ Use a literal environment key such as `env.CLIENT_SECRET` or
 `env["CLIENT_SECRET"]`. Use `env.?CHANNEL.orValue("stable")` for an optional
 value. Dynamic keys and the whole `env` map are rejected.
 
-## Evaluation boundaries
+## Evaluation Order
 
 Plugin declarations resolve while loading, because the plugins define the
 contracts the rest of the catalog is checked against. Every other value resolves

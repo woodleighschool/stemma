@@ -11,7 +11,7 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: "category",
-      label: "Resource kinds",
+      label: "Resource Kinds",
       items: ["mac-software", "windows-software", "building-packages"],
     },
     {

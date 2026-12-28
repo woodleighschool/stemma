@@ -1,11 +1,8 @@
-# Automating updates
+# Automating Updates
 
-`stemma reconcile` reconciles the Git-backed project you run it inside: it
-publishes the reviewed branch and proposes lock updates as pull requests, in one
-finite run with no service behind it. A scheduler invokes it, whether a
-Kubernetes CronJob, a systemd timer, a CI schedule or a person at a terminal.
-The reviewed branch stays the only source of truth; the command never resolves
-newer releases while publishing.
+Schedule `stemma reconcile` to publish the versions on the reviewed branch and open pull requests for upstream updates. New versions are published after you merge their lock changes.
+
+The command runs once and exits. Run it from a catalog checkout in CI, on a timer or by hand.
 
 ```sh
 cd catalog
@@ -15,7 +12,7 @@ stemma reconcile
 `--root` and `--config` select another project the same way they do for every
 command.
 
-## Catalog visibility
+## Catalog Visibility
 
 The catalog, lock history and review branches reveal software names, intended
 versions, audiences and update timing. They do not establish what a particular
@@ -23,7 +20,7 @@ device has installed. Keep the operational repository private when those
 details are internal. Publish examples separately without deployment selectors
 or internal endpoints.
 
-## Four layers
+## Configuration
 
 1. **The checkout selects the Git repository.** The project's checkout must be
    a clone with history. Its `origin` remote is the repository, and the branch
@@ -40,7 +37,7 @@ or internal endpoints.
    gets the repository onto disk, mounts the cache and state, and runs the
    command.
 
-## What a run does
+## Reconciliation
 
 1. **Fetch.** Fetch the reviewed branch and every `stemma/` branch from origin.
    The working tree is never touched; the reviewed commit and every proposal
@@ -112,7 +109,7 @@ your own commit to take a proposal over: the command never rewrites, closes or
 deletes it afterwards. Every push and deletion carries a lease against the tip
 the run observed.
 
-## Source control
+## Source Control
 
 The Project declares the provider. GitHub and GitHub Enterprise Server are
 supported; the API endpoint follows the origin's host.
@@ -146,7 +143,7 @@ lookups. Authentication failures are reported without retrying anonymously.
 App tokens never accompany artifact downloads. GitHub Enterprise App tokens
 and source-control personal tokens are not used for github.com release discovery.
 
-## Cache and state
+## Cache & State {/* #cache-and-state */}
 
 The cache defaults to the system's user cache directory; `STEMMA_CACHE_DIR` or
 `--cache-dir` overrides it. It is disposable and shared by the reviewed branch and every proposal;

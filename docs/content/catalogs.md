@@ -1,20 +1,23 @@
-# Starting a catalog
+# Starting a Catalog
 
-A catalog is a Git repository with a `stemma.yaml` Project and imported resource
-documents. The Project owns composition, named destination connections, plugins
-and the [source-control integration](reconcile.md) of its repository. Resource
-documents describe individual builds or software items.
+Keep shared settings in the `stemma.yaml` Project at the root of the catalog. Import software definitions and builds from there. An item can use a named destination without repeating its connection details.
 
-The [catalog template](https://github.com/woodleighschool/stemma-catalog-template)
-includes a [local package build](https://github.com/woodleighschool/stemma-catalog-template/blob/main/software/help-desk/help-desk.yaml)
-and [Mac and Windows declarations for Zoom](https://github.com/woodleighschool/stemma-catalog-template/blob/main/software/zoom.yaml).
-[Getting started](getting-started.md) builds a minimal catalog from scratch.
+Start with the [catalog template](https://github.com/woodleighschool/stemma-catalog-template) or [create a catalog from scratch](getting-started.md). The template pins the CLI and the Downloads plugin. Keep the [definitions](https://github.com/woodleighschool/stemma-catalog-template/tree/main/software) you need, run `stemma update` and commit `stemma.lock/` with them.
 
-Keep an operational catalog private if its targets, reviewed versions or
-update history reveal information about your fleet. Locks record selected
-inputs. Only inventory can confirm what a device has installed.
+For other installers, adapt a [source or packaging example](https://github.com/woodleighschool/stemma/blob/main/skills/stemma-catalog/references/templates.md).
 
-## Files and identities
+A catalog's Git history can reveal which versions you intend to deploy, when and to whom. Keep it private if those details are internal. Use device inventory to check what was installed.
+
+## Pinning the CLI Version
+
+To run the same release locally and in CI, use [mise](https://mise.jdx.dev/) in the catalog directory and commit its configuration and `mise.lock`.
+
+```sh
+mise use github:woodleighschool/stemma
+mise lock
+```
+
+## Files & Identities
 
 Keep related definitions and their assets together. For example:
 
@@ -33,17 +36,11 @@ software/
     Fonts/
 ```
 
-Names and directories are your choice. `spec.imports` accepts paths and globs such
-as `software/**/*.yaml`; every pattern must match. Asset paths are relative to the
-document containing the declaration; absolute paths name a host location. `icons/` is
-the one fixed name: a resource's `icon: chrome` publishes `icons/chrome.png`. See
-[icons](mac-software.md#icons).
+Every path or glob in `spec.imports` must match a file. Relative asset paths start at the document that refers to them. Absolute paths refer to the machine running Stemma. For [icons](mac-software.md#icons), `icon: chrome` selects `icons/chrome.png`.
 
-Each document has a literal `apiVersion`, `kind`, `metadata.name` and `spec`.
-Kinds are case-sensitive: use `MacSoftware`, not `macsoftware`. Lowercase filenames
-such as `macsoftware.yaml` are just a convention.
+Each document needs `apiVersion`, `kind`, `metadata.name` and `spec`. Kinds are case-sensitive. Use `kind: MacSoftware` even if the file is named `macsoftware.yaml`.
 
-A family can share one file using YAML document separators:
+Use `---` to keep the Mac and Windows definitions for a product in the same file.
 
 ```yaml
 apiVersion: stemma/v1alpha1
@@ -53,6 +50,8 @@ metadata:
 spec:
   source:
     url: https://dl.google.com/dl/chrome/mac/universal/stable/gcem/GoogleChrome.pkg
+  signatures:
+    - signer: apple:developer-id:EQHXZ8M8AV
   application:
     bundle_id: com.google.Chrome
   destinations:
@@ -74,13 +73,13 @@ spec:
 ```
 
 This uses the `munki` connection from [getting started](getting-started.md) and the
-`intune` connection and `windows-win32` component from [Windows apps in Intune](intune-windows.md).
+`intune` connection and `windows-win32` component from [Windows Apps in Intune](intune-windows.md).
 
 A resource's identity is `apiVersion/kind/name`, independent of its filename or
 native destination name. Mac and Windows documents can share a name, including on
 the same connection. Each destination owns its native publication identity.
 
-## Two dependency graphs
+## Resource & Publication Dependencies {/* #two-dependency-graphs */}
 
 Resource-output dependencies, such as `source.resource`, consume another resource's
 immutable output. They order preparation and include the producer when selecting a
@@ -97,7 +96,7 @@ Both use an explicit `kind` and `name`; `apiVersion` defaults to
 missing publications on the named connection and publication cycles are errors.
 See [publication relationships](publishing.md#publication-relationships).
 
-## Choose a kind
+## Resource Kinds
 
 | Kind                                     | Use it for                                                                                  |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -110,7 +109,7 @@ For example, a `MacSoftware` source can reference the `installer` output of a
 `BuildMacPkg`. Intune dependencies instead connect native app objects. See
 [building packages](building-packages.md) and [publishing](publishing.md).
 
-## Share defaults when they help
+## Shared Defaults (Components)
 
 Project components contain reusable spec values:
 
@@ -133,7 +132,7 @@ values in the individual document when sharing them would obscure the app's inte
 Within one document, YAML anchors and aliases repeat a value, such as a publisher
 name used for both `publisher: &publisher Vendor` and `developer: *publisher`.
 
-## Group opt-in work in profiles
+## Profiles {/* #group-opt-in-work-in-profiles */}
 
 Some resources run on one prepared machine or on their own schedule, such as
 applications captured from a Mac that has them installed. Name the workload they
@@ -172,7 +171,7 @@ lock entries between its runs and is still checked by `stemma validate`;
 [reconciliation](reconcile.md) skips it. `--profile` takes a name some resource
 declares and cannot be combined with selectors.
 
-## Suspend a resource
+## Suspending a Resource {/* #suspend-a-resource */}
 
 Some resources need files the repository does not carry, such as licensed fonts
 or a vendor package kept out of version control. Declare them and set
@@ -203,7 +202,7 @@ holding the files, `stemma apply MacSoftware/fonts` runs it together with the
 builds it references. A resource that is not suspended cannot consume a suspended
 resource's outputs: suspend both and select the consumer.
 
-## Expressions and editor support
+## Expressions & Editor Support
 
 Use [expressions](expressions.md) for environment values and inspected metadata:
 `client_secret: "{{ env.INTUNE_CLIENT_SECRET }}"`. Stemma reads the process

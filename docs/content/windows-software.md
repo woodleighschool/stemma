@@ -5,7 +5,7 @@ It resolves the source, selects the setup entry point and inspects the content
 without running it. Its `installer` output is a file or setup directory with
 metadata for destinations to use.
 
-## Start with a vendor installer
+## Vendor Installers
 
 | Source             | Prepared content                                      |
 | ------------------ | ----------------------------------------------------- |
@@ -16,7 +16,7 @@ metadata for destinations to use.
 
 Use the shared [source resolvers](sources.md) for downloads, local files and
 resource outputs. For example, with the connection from
-[Windows apps in Intune](intune-windows.md#configure-intune):
+[Windows Apps in Intune](intune-windows.md#configure-intune):
 
 ```yaml
 apiVersion: stemma/v1alpha1
@@ -39,7 +39,7 @@ spec:
 Omit `destinations` to prepare, inspect or export the installer without publishing
 it. Publication settings belong to the [destination](publishing.md).
 
-## Select the setup file
+## Setup File
 
 A single-file source is its own setup entry point. For a directory or archive,
 the only MSI or EXE is selected automatically. When there are several, set
@@ -56,7 +56,7 @@ with the installers it found. An explicit `setup_file` may select another file,
 such as a wrapper script; the destination's commands and detection must describe
 what that entry point installs.
 
-## Include accompanying files
+## Accompanying Files {/* #include-accompanying-files */}
 
 `content.files` adds inputs at relative paths in the setup directory:
 
@@ -74,7 +74,7 @@ The vendor installer remains the entry point unless `setup_file` selects another
 A destination decides how to use these files; see the
 [Intune transform example](intune-windows.md#accompanying-files).
 
-## Select the managed version
+## Managed Version {/* #select-the-managed-version */}
 
 The selected MSI supplies ProductCode, ProductVersion and other MSI facts.
 ProductVersion is the managed version by default. When the installed product uses

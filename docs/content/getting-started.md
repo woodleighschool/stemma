@@ -1,40 +1,14 @@
-# Getting started
+# Getting Started
 
-Create a private repository from the
-[catalog template](https://github.com/woodleighschool/stemma-catalog-template)
-and use the Stemma version pinned in its Mise configuration. The
-[first plan](https://github.com/woodleighschool/stemma-catalog-template#first-plan)
-packages a Help Desk shortcut from a local file and works offline after setup.
+Publish Google Chrome to a local Munki repository from an empty catalog. Stemma checks the installer's signature without installing Chrome.
 
-The walkthrough below starts with an empty repository and a Chrome installer.
+To start with existing definitions, use the [catalog template](https://github.com/woodleighschool/stemma-catalog-template#first-plan).
 
-## Install Stemma
+## Installation
 
-Install a binary for your runner's operating system and architecture from
-[Releases](https://github.com/woodleighschool/stemma/releases), and put `stemma`
-(`stemma.exe` on Windows) on your `PATH`. To use the current source checkout, see
-[development](development.md).
+Download [Stemma](https://github.com/woodleighschool/stemma/releases/latest) for the computer running these commands and put `stemma` (`stemma.exe` on Windows) on your `PATH`. The [host](limitations.md) can run macOS, Linux or Windows.
 
-A catalog repository can pin the release with [Mise](https://mise.jdx.dev) instead,
-so local runs and CI install the same verified binary:
-
-```sh
-mise use github:woodleighschool/stemma
-mise lock
-```
-
-Commit the Mise configuration and `mise.lock`.
-
-The runner is the computer executing Stemma. It can prepare software for a different
-operating system; see [runtime requirements](limitations.md).
-
-## Create a catalog
-
-Prepare Chrome for a local Munki repository without service credentials or
-installing Chrome on the runner. For Windows and Intune, use the same command
-sequence with the [Intune example](intune-windows.md).
-
-Create a directory and initialise Git:
+## Creating a Catalog
 
 ```sh
 mkdir my-catalog
@@ -43,7 +17,14 @@ git init
 mkdir software
 ```
 
-Save this as `stemma.yaml`:
+Ignore the local working directory and the repository you'll publish to. Save these lines in `.gitignore`.
+
+```text
+.stemma/
+munki-repo/
+```
+
+In `stemma.yaml`, name the local repository and tell Stemma where to find software definitions.
 
 ```yaml
 apiVersion: stemma/v1alpha1
@@ -60,7 +41,7 @@ spec:
         path: munki-repo
 ```
 
-Save this as `software/chrome.yaml`:
+In `software/chrome.yaml`, select Chrome by bundle ID and require the installer to match [Google's Developer ID team](https://chromium.googlesource.com/chromium/src/+/refs/tags/127.0.6503.1/chrome/updater/branding.gni). The package will go in Munki's `testing` catalog.
 
 ```yaml
 apiVersion: stemma/v1alpha1
@@ -70,6 +51,8 @@ metadata:
 spec:
   source:
     url: https://dl.google.com/dl/chrome/mac/universal/stable/gcem/GoogleChrome.pkg
+  signatures:
+    - signer: apple:developer-id:EQHXZ8M8AV
   application:
     bundle_id: com.google.Chrome
   destinations:
@@ -80,60 +63,44 @@ spec:
         description: Google Chrome.
 ```
 
-Add `munki-repo/` to `.gitignore`; it will contain this walkthrough's published
-repository. Downloads and prepared artifacts use the system's user cache directory
-by default. See [cache and offline runs](sources.md#cache-and-offline-runs) for
-inspection and overrides.
-
-## Prepare and review
-
-Run from the catalog:
+## Reviewing the Installer
 
 ```sh
 stemma validate
 stemma update
-git diff -- stemma.lock
+git status --short
+```
+
+`validate` checks the definitions. `update` downloads the installer and writes `stemma.lock/MacSoftware/chrome.yaml`. Open the file to review the source and checksum. It is new, so `git diff` won't show it yet.
+
+```sh
 stemma prepare
 stemma plan
 ```
 
-`validate` checks the documents and operation contracts without credentials or
-downloads. `update` downloads the installer and writes its lock document under
-`stemma.lock/`. A new document is untracked: open it directly as well as checking
-`git status`. `prepare` builds what the lock pins and inspects it.
+`prepare` inspects the locked installer and checks the [signature](mac-software.md#signature). The plan should show 1 new item in `testing`. The `munki-repo/` directory should still be absent.
 
-`plan` reads the destination and reports the changes it would make. It can fetch
-locked inputs into an empty cache, but does not write to the destination. It is the
-dry run.
+Commit `.gitignore`, `stemma.yaml`, `software/` and `stemma.lock/` once you've reviewed the input.
 
-The selected bundle supplies application metadata. You do not need to repeat its
-version and bundle identifier as separate extraction steps.
-
-Commit `stemma.yaml`, `software/` and `stemma.lock/` when the inputs are right.
-
-## Publish
+## Publishing to Munki
 
 ```sh
 stemma apply
+stemma plan
 ```
 
-For this example, publication writes pkginfo, installer content and catalogs under
-`munki-repo/`. It does not enrol or target a device. Publishing to an existing
-repository can affect clients already using it; destination configuration defines
-that behaviour.
+`apply` checks the destination again. Under `munki-repo/` you'll find the installer in `pkgs/`, its metadata in `pkgsinfo/` and the `testing` catalog in `catalogs/`. The second plan should show no changes.
 
-Run `stemma plan` again to see whether anything remains to reconcile. `apply`
-re-reads destination state; it does not replay a saved plan.
+This repository has no clients. Publishing to an existing Munki repository can affect the Macs that use it.
 
-## Pick up a new version
+## Updating Chrome
 
 ```sh
 stemma update MacSoftware/chrome
-stemma prepare MacSoftware/chrome
 git diff -- stemma.lock
 stemma plan MacSoftware/chrome
 ```
 
-`update` checks upstream again and records what it finds. Review and commit the
-new lock before applying. See [sources and updates](sources.md)
-for local changes, cold caches and URLs whose content changes in place.
+Review and commit the lock change before running `stemma apply`. If the download URL stays the same, [the lock](sources.md) still records whether the contents changed.
+
+For Windows, use the same commands with the [Intune example](intune-windows.md) and its resource name.

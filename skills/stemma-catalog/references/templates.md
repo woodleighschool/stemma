@@ -13,9 +13,12 @@ Add signing expectations reported by CLI `stemma signature Kind/name` after lock
 
 ## New catalog
 
-The [catalog template](https://github.com/woodleighschool/stemma-catalog-template) has a local
-Munki example and an offline first plan. To start from scratch, use the target Git repository
-or initialise one. Create a `software/` directory and save this Project as `stemma.yaml`.
+Use the [catalog template](https://github.com/woodleighschool/stemma-catalog-template) for a local Munki repository.
+Keep the [definitions](https://github.com/woodleighschool/stemma-catalog-template/tree/main/software) you need.
+Run `stemma update` and commit `stemma.lock/` with them.
+
+To start from scratch, use the target Git repository or initialise one. Create a `software/`
+directory and save this Project as `stemma.yaml`.
 
 ```yaml
 ---

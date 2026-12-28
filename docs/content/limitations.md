@@ -1,16 +1,15 @@
-# Runtime and limitations
+# Requirements & Limitations
 
-Stemma's runner and the software's target platform are separate. The CLI builds
-for macOS and Linux on amd64 and arm64, and for Windows on amd64. Built-in inspection and packaging
-use portable Go implementations. Only the glassy icon presentation, an
-option of `stemma icon`, needs macOS.
+Stemma can inspect and package macOS and Windows software on any supported host.
+The CLI runs on macOS and Linux (amd64 or arm64) and Windows (amd64). Only the
+glassy presentation in `stemma icon` requires macOS.
 
 Plugins can impose additional runner or tool requirements. Stemma checks declared
 requirements before expensive processing or destination mutation and reports the
 operation's setup instructions. It cannot discover undeclared dependencies in
 arbitrary plugin code.
 
-## Files and packages
+## Files & Packages {/* #files-and-packages */}
 
 | Operation             | Supported scope                                                                                                          |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------ |

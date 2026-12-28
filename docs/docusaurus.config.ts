@@ -45,7 +45,7 @@ const darkCodeTheme: PrismTheme = {
 
 const config: Config = {
   title: "Stemma",
-  tagline: "Cross-platform software artifact pipeline.",
+  tagline: "Create and inspect packages for macOS and Windows on the same runner.",
   favicon: "img/stemma.svg",
   future: { v4: true },
   url: process.env.DOCS_URL || "https://woodleighschool.github.io",
@@ -112,9 +112,9 @@ const config: Config = {
         {
           title: "Docs",
           items: [
-            { label: "Getting started", to: "/getting-started" },
-            { label: "Starting a catalog", to: "/catalogs" },
-            { label: "Using plugins", to: "/plugins" },
+            { label: "Getting Started", to: "/getting-started" },
+            { label: "Starting a Catalog", to: "/catalogs" },
+            { label: "Using Plugins", to: "/plugins" },
           ],
         },
         {
@@ -123,8 +123,8 @@ const config: Config = {
             { label: "Repository", href: "https://github.com/woodleighschool/stemma" },
             { label: "Releases", href: "https://github.com/woodleighschool/stemma/releases" },
             {
-              label: "Catalog template",
-              href: "https://github.com/woodleighschool/stemma-catalog-template",
+              label: "Catalog Skill",
+              href: "https://github.com/woodleighschool/stemma/tree/main/skills/stemma-catalog",
             },
           ],
         },

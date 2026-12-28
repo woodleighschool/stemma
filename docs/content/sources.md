@@ -1,4 +1,4 @@
-# Sources and updates
+# Sources & Updates
 
 `MacSoftware` and `WindowsSoftware` each have one `source`. `BuildMacPkg` has named
 `inputs`. Both use the same resolvers and lock. Windows accompanying files use
@@ -12,7 +12,7 @@ registry metadata turns mutable or awkward vendor discovery into a concrete vers
 installer and digest. Do not change channel, architecture, edition or artifact type
 merely to use a registry. A stable vendor URL remains a good source.
 
-## Download a file
+## Direct Downloads
 
 ```yaml
 source:
@@ -42,7 +42,7 @@ The lock keeps only a digest of this declaration, so a URL that works as a
 credential can come from `{{ env.NAME }}`. Set `filename` with it; the default
 name can come from the URL.
 
-## Discover a release
+## GitHub Releases
 
 GitHub release assets use the `github` resolver:
 
@@ -134,7 +134,7 @@ application, never from the source, so the two can differ; a declaration that
 wants the source's version says so, as in
 `version: "{{ evidence.source.version }}"`.
 
-## Follow Homebrew releases
+## Homebrew
 
 Homebrew casks and bottles provide download hashes, so `stemma update` checks for
 new releases without downloading installers, even with an empty cache. `prepare`
@@ -174,7 +174,7 @@ formula's content root, so `path: libexec` works without knowing the bottle's
 archive layout. Omitting `path` copies that whole root. Detailed Homebrew claims
 remain available in `inputs.<name>.evidence`.
 
-## Follow WinGet releases
+## WinGet
 
 WinGet also supplies installer hashes: checking for updates does not require
 downloading the installer.
@@ -200,7 +200,7 @@ The lock retains the selected installer's declared settings as
 dependencies. Store-only, authenticated and download-prohibited installers are
 unsupported.
 
-## Use local files
+## Local Files
 
 ```yaml
 source:
@@ -239,7 +239,7 @@ Files and trees have content identities. Tree identity also includes permission
 modes and supported symlinks. Packaging cannot silently discard required metadata;
 see [filesystem limits](limitations.md#files-and-packages).
 
-## Use a build output
+## Build Outputs
 
 ```yaml
 source:
@@ -257,7 +257,7 @@ their consumers even when only the consumer was selected on the command line.
 A `MacSoftware` resource has an `installer` output as well: the installer it
 selected. A build can [take it as an input](building-packages.md#wrap-a-selected-installer).
 
-## Understand the lock
+## Lock Files
 
 | Command          | Input behaviour                                                                            |
 | ---------------- | ------------------------------------------------------------------------------------------ |
@@ -325,7 +325,7 @@ change, or restore the locked bytes to the cache from a trusted copy.
 Keep `stemma.lock/` in Git. Destination descriptions, categories and other
 metadata edits do not invalidate source acquisition or rebuild unchanged content.
 
-## Cache and offline runs
+## Cache & Offline Runs {/* #cache-and-offline-runs */}
 
 ```sh
 stemma cache info

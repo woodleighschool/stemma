@@ -1,4 +1,4 @@
-# MSI fixtures
+# MSI Fixtures
 
 `test.msi` carries product properties only; `icon.msi` also registers `icon.ico`,
 a 128-pixel PNG-framed ICO, as its `ARPPRODUCTICON`. Rebuild from this directory

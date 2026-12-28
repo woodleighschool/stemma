@@ -1,4 +1,4 @@
-# Creating plugins
+# Creating Plugins
 
 A plugin is an executable speaking Stemma's JSON protocol. It can register a
 resource kind, source resolver or destination. The public
@@ -13,7 +13,7 @@ implements its operation kinds at the same interface versions; see
 See [using plugins](plugins.md) for loading local executables and published
 bundles into a catalog.
 
-## Register a resource kind
+## Registering a Resource Kind
 
 A resource has two methods:
 
@@ -108,7 +108,7 @@ On Windows, name the output `plugin.exe`. `go get` records the resolved revision
 schemas from the handler types. The protocol, MCP documentation and catalog editor
 use those same contracts.
 
-## Typed configuration
+## Typed Configuration
 
 Use Go fields for structure, `omitempty` for optional fields, and invopop's
 `jsonschema` tags for constraints and defaults. Add `jsonschema_description` to
@@ -162,7 +162,7 @@ schema addition makes the contract clearer to agents and editors. `stemma schema
 static document structure with every locally loaded operation. No copy of a
 plugin's config fields belongs in the catalog schema generator.
 
-## Run it from a catalog
+## Running from a Catalog
 
 Copy the executable into `plugins/catalog-tools/` in your catalog and add this
 Project entry:
@@ -204,7 +204,7 @@ artifact path. It does not need to know `VendorPackage` exists. A consumer can a
 reference this resource's `installer` output using its full `apiVersion`, `kind`,
 name and output.
 
-## Artifact and evidence handoff
+## Artifacts & Evidence
 
 `plugin.Artifact` describes a file or tree with its path, filename, format, content
 digest and size. It can include an entry point, selected version, typed `Facts`
@@ -407,7 +407,7 @@ Use the shared `Retention` type and order a software's publications from the
 destination's own records, while implementing native reference checks and cleanup in
 the provider. See [retention](publishing.md#identity-and-retention).
 
-## Protocol and runtime
+## Protocol & Runtime {/* #protocol-and-runtime */}
 
 Plugins receive the operation's settings in the request. The process inherits
 only executable search paths, temporary directory settings, Windows system
@@ -416,7 +416,7 @@ caller and must be trusted. Use system HTTPS trust and honour
 the runner's `SSL_CERT_FILE` and `SSL_CERT_DIR` overrides; keep CA configuration
 out of operation schemas. Go 1.27+ HTTP clients provide this behaviour by default.
 Clients in other runtimes must honour the same contract. See
-[HTTPS trust](commands.md#https-trust).
+[HTTPS Trust](commands.md#https-trust).
 
 The host launches an executable for one request: one JSON object on stdin,
 ending at EOF. The last stdout line is the response, with optional `output` and
@@ -476,7 +476,7 @@ field identifies a policy being derived; omit advice to derive that same policy.
 Declare dependencies on interpreters, signing tools or packaging helpers. Scripts
 intended for installation remain endpoint payload, not runner commands.
 
-## Distribute a bundle
+## Distributing a Bundle {/* #distribute-a-bundle */}
 
 Local files are a first-class distribution option. A published plugin is an OCI
 platform index with one manifest per runner platform. Each manifest carries a
@@ -492,7 +492,7 @@ root:
 Stemma pins the index and fetches only the selected runner's bundle. All code runs
 with the caller's privileges; the protocol is not a sandbox.
 
-### Release a Go plugin
+### Releasing a Go Plugin
 
 GoReleaser builds the bundles and Stemma publishes them. Build a `plugin`
 executable for each runner platform and archive it as tar.zst:

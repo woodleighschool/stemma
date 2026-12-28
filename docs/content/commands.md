@@ -3,7 +3,7 @@
 Run commands from a catalog. Stemma discovers its Git root and `stemma.yaml`.
 `--root` selects another project directory; `--config` selects a Project file.
 
-## HTTPS trust
+## HTTPS Trust
 
 HTTPS uses the runner's system trust store, including Keychain trust on macOS
 and the certificate store on Windows. Install private CAs there for ordinary use.
@@ -22,7 +22,7 @@ the run needs, including public CAs when it connects to public services; a priva
 CA file does not extend the native trust store. See
 [Go's certificate loading rules](https://pkg.go.dev/crypto/x509#SystemCertPool).
 
-## Catalog workflow
+## Catalog Workflow
 
 | Command                           | Purpose                                                                 |
 | --------------------------------- | ----------------------------------------------------------------------- |
@@ -194,7 +194,7 @@ Keep local policy in the catalog's `AGENTS.md`, including supported platforms,
 assignment rules and naming conventions. The skill works with the Stemma CLI
 or a connected MCP server.
 
-### MCP server
+### MCP Server
 
 For an MCP client, use the catalog directory as the working directory and run
 
@@ -212,7 +212,7 @@ The server uses standard input and output. Its tools never contact destinations.
   `from` path against the catalog root.
 - `check` validates the catalog and prepares changes since a Git revision.
 
-## Inspection and configuration
+## Inspection & Configuration
 
 ```sh
 stemma inspect installer.pkg
@@ -255,7 +255,7 @@ default selection and lock documents for removed resources. The check leaves
 suspended and unselected resources alone. Preparation checks the actual input
 values and content.
 
-## Plugins and cache
+## Plugins & Cache
 
 ```sh
 stemma plugins list
@@ -304,7 +304,7 @@ Workers release their workspaces after storing outputs, and cancellation waits f
 workers before releasing the cache lease. Artifact, inspection and icon commands
 prepare only the outputs they need, serially.
 
-## Reports and diagnostics
+## Reports & Diagnostics
 
 Reports go to stdout. Changes and failures appear as resources finish.
 A typical `apply` looks like this.
@@ -440,13 +440,22 @@ completed saves if a later resource fails or the run stops. A save failure stops
 the run and reports any confirmed changes. An update report without `lock_changed`
 did not reach a lock comparison.
 
-## Standalone packaging
+## Standalone Packaging
+
+Both examples work on Windows, Linux and macOS without a catalog.
+
+For an unsigned macOS package, place the fonts in `Source/Payload/Library/Fonts`.
 
 ```sh
-stemma package pkg --help
-stemma package intunewin --help
+stemma package pkg Source Fonts.pkg --payload Payload --identifier org.example.fonts --version 1.0
+stemma inspect Fonts.pkg
 ```
 
-These expose low-level packaging for direct use. Catalogs normally use
-`BuildMacPkg` or the Intune destination instead. `stemma <command> --help` is the
-reference for the flags supported by your installed binary.
+For an Intune Win32 app, put `installer.exe` and its supporting files in `Setup`.
+
+```sh
+stemma package intunewin Setup installer.exe App.intunewin
+stemma inspect App.intunewin
+```
+
+In a catalog, use [BuildMacPkg](building-packages.md) or the [Intune destination](publishing.md#intune).

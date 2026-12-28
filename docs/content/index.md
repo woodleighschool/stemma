@@ -1,59 +1,37 @@
 ---
 slug: /
+description: Create and inspect packages for macOS and Windows on a single runner and publish them from a Git catalog.
 ---
 
 # Stemma
 
-Stemma is a cross-platform software artifact pipeline. It downloads software,
-prepares installers and publishes them to software distribution systems.
+Stemma can create and inspect macOS packages on Windows or wrap a Windows app for Intune on macOS. A Linux runner can do both.
 
-Your [catalog](catalogs.md) contains your software definitions, assets and
-destination settings. Create a private repository from the
-[catalog template](https://github.com/woodleighschool/stemma-catalog-template)
-to try a local Munki plan without service credentials.
+Use the [standalone commands](commands.md#standalone-packaging) to create a `.pkg` or `.intunewin`, or publish from a Git catalog to Munki, Woodstar, Intune or Jamf.
 
-## Start here
+[Prepare Google Chrome for a local Munki repository](getting-started.md) or [start with the catalog template](https://github.com/woodleighschool/stemma-catalog-template#first-plan).
 
-- [Getting started](getting-started.md): prepare an application and see what would be published.
-- [Catalog skill and MCP tools](commands.md#agents) for coding agents.
-- [MacSoftware](mac-software.md): vendor PKGs, applications in ZIPs and DMGs, and script-only items.
-- [WindowsSoftware](windows-software.md): MSI and EXE installers, setup directories and accompanying files.
-- [BuildMacPkg](building-packages.md): fonts, branding and other custom payloads.
-- [Publishing software](publishing.md): destination settings, including [Windows apps in Intune](intune-windows.md).
-- [Using plugins](plugins.md) and [writing your own](writing-plugins.md): local executables, resolvers, resource kinds and destinations.
+## Catalogs
 
-## How a run works
+A [catalog](catalogs.md) is a Git repository. For a vendor installer, describe where to get it and how to deploy it in a [MacSoftware](mac-software.md) or [WindowsSoftware](windows-software.md) document. Keep shared connections in `stemma.yaml`.
 
-1. The catalog declares an input and the installation settings for each destination.
-2. Stemma resolves the input and records its identity under `stemma.lock/`.
-3. It inspects or prepares an immutable artifact: a file or a directory tree.
-4. Each destination uses that artifact and its metadata to plan or apply native changes.
+`stemma update` records the selected inputs under `stemma.lock/`. Commit those files with the software definitions so another machine can prepare the same versions. Downloaded installers stay in the [cache](sources.md#cache-and-offline-runs).
 
-Mac and Windows software share input resolution, locks, caching and publication.
-Their installation settings stay platform-specific. For example, an MSI
-ProductCode and a Mac bundle identifier describe different things.
+## Publishing Updates
 
-Stemma is under active development. Read the [current limitations](limitations.md)
-before relying on a format or deployment mode. It is a command you invoke; it
-runs no service and does not continuously reconcile devices. A scheduler can
-invoke [`stemma reconcile`](reconcile.md) to keep a catalog repository published
-and propose updates as pull requests.
+`stemma plan` reads each [destination](publishing.md) and shows what would change. `stemma apply` checks again and publishes the locked versions. You can retry a failed destination independently.
 
-## Coming from AutoPkg
+To automate updates, schedule [`stemma reconcile`](reconcile.md). It publishes the reviewed branch and proposes new versions in pull requests.
 
-The [AutoPkg wiki](https://github.com/autopkg/autopkg/wiki) remains the reference for
-AutoPkg. These are useful starting points when creating a Stemma catalog:
+## Moving from AutoPkg
 
-| In AutoPkg                            | In Stemma                                                                   |
-| ------------------------------------- | --------------------------------------------------------------------------- |
-| Recipe repository                     | Catalog: a Project plus imported YAML documents and assets                  |
-| Download recipe and version discovery | A source resolver and its reviewed lock entry                               |
-| Application inspection processors     | One application selection with derived metadata; icons are committed assets |
-| Package construction recipe           | `BuildMacPkg`, when you need to construct a payload                         |
-| Munki import recipe                   | Native destination settings on `MacSoftware`                                |
-| Shared recipe inputs and overrides    | Optional components and explicit values                                     |
-| Custom processors                     | Plugins registering operations or resource kinds                            |
+A [recipe](https://github.com/autopkg/autopkg/wiki) that downloads an application, extracts its version and imports it into Munki usually fits in 1 `MacSoftware` document. Use a separate [BuildMacPkg](building-packages.md) when you need to build the installer yourself.
 
-An AutoPkg processor chain need not become a chain of Stemma documents. A vendor
-application normally needs one software document. Custom package construction is
-separate because the resulting package can be consumed by more than one publisher.
+| In AutoPkg                            | In Stemma                                               |
+| ------------------------------------- | ------------------------------------------------------- |
+| Recipe repository                     | Catalog with a Project, software definitions and assets |
+| Download recipe and version discovery | [Source](sources.md) and lock entry                     |
+| Application inspection                | Selected application and its derived metadata           |
+| Munki import recipe                   | Munki pkginfo on `MacSoftware`                          |
+| Shared inputs and overrides           | Components and explicit values                          |
+| Custom processors                     | [Plugins](plugins.md) for operations and resource kinds |
