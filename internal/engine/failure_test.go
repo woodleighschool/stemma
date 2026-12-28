@@ -85,6 +85,8 @@ spec:
 				return plugin.ReconcileResponse{}, nil
 			}}
 			report, err := Run(t.Context(), opts)
+			// z can finish at any point. The report stays in selection order.
+			slices.SortFunc(completed, func(a, b ResourceReport) int { return strings.Compare(a.Key, b.Key) })
 			if err == nil || len(report.Resources) != 4 || !reflect.DeepEqual(completed, report.Resources) {
 				t.Fatalf("run did not complete each resource: %+v, completed=%+v, err=%v", report, completed, err)
 			}
