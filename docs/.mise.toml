@@ -1,35 +1,4 @@
-[tasks.deps]
-run = "pnpm install --frozen-lockfile"
-
-[tasks.dev]
-depends = [":deps"]
-run = "pnpm run dev"
-
-[tasks.build]
-depends = [":deps"]
-run = "pnpm run build"
-
-[tasks.serve]
-depends = [":build"]
-run = "pnpm run serve"
-
-[tasks.typecheck]
-depends = [":deps"]
-run = "pnpm run typecheck"
-
-[tasks.format]
-run = "pnpm run format"
-
-[tasks.fmt-check]
-run = "oxfmt --check"
-
-[tasks.lint]
-depends = [":deps"]
-run = "pnpm run lint"
-
-[tasks.lint-fix]
-depends = [":deps"]
-run = "pnpm run lint:fix"
-
-[tasks.clean]
-run = "rm -rf build .docusaurus .cache-loader"
+[task_config]
+includes = [
+  "git::https://github.com/woodleighschool/.github.git//mise/docs.toml",
+]

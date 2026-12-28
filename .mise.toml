@@ -21,20 +21,14 @@ lockfile = true
 config_roots = ["docs"]
 lockfile = true
 
-[tasks.deps]
-run = "go mod download"
+[task_config]
+includes = [
+  ".mise/tasks",
+  "git::https://github.com/woodleighschool/.github.git//mise/go",
+]
 
 [tasks.build]
 run = "go build -o stemma ./cmd/stemma"
-
-[tasks.tidy]
-run = "go mod tidy"
-
-[tasks.tidy-check]
-run = "go mod tidy -diff"
-
-[tasks.vulncheck]
-run = "govulncheck ./..."
 
 [tasks.generate]
 description = "Editor schema"
@@ -58,22 +52,6 @@ run = [
   'rm -rf "$CODSPEED_PROFILE_FOLDER"',
   "codspeed-go-runner test -bench=. -benchtime=1s ./internal/archive ./internal/apple ./internal/cas ./internal/diskimage ./internal/pkgbuild ./internal/engine ./internal/intunewin ./internal/intune ./internal/jamf",
 ]
-
-[tasks.lint-fix]
-run = "golangci-lint run --fix"
-
-[tasks.lint]
-run = "golangci-lint run"
-
-[tasks.format]
-run = "go fmt ./..."
-
-[tasks.fmt-check]
-shell = "sh -ec"
-run = '''
-unformatted=$(gofmt -l .) || exit 1
-test -z "$unformatted" || { printf '%s\n' "$unformatted"; exit 1; }
-'''
 
 [tasks.clean]
 run = "rm -f stemma stemma.exe coverage.out && rm -rf dist"
