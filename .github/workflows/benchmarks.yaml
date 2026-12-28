@@ -38,7 +38,7 @@ defaults:
 
 jobs:
   benchmarks:
-    name: Portable operations
+    name: Portable Operations
     runs-on: codspeed-macro-arm64-graviton-ubuntu-22-04
     timeout-minutes: 20
     permissions:
@@ -55,13 +55,13 @@ jobs:
         with:
           install_args: --locked go
 
-      - name: Resolve Go benchmark runner
+      - name: Resolve CodSpeed Runner
         id: tools
         run: |
           version=$(mise tasks info bench-codspeed --json | jq -er '.tools["github:CodSpeedHQ/codspeed-go"]')
           echo "go-runner-version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Measure operations
+      - name: Run Benchmarks
         uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
           mode: walltime

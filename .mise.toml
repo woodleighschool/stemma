@@ -49,7 +49,7 @@ run = "go test -race -count=1 ./..."
 
 [tasks.bench]
 env = { GOMAXPROCS = "4", GOFLAGS = "-p=1 -vet=off" }
-run = "go test -run='^$' -bench=. -benchtime=1s ./internal/archive ./internal/apple ./internal/cas ./internal/diskimage ./internal/pkgbuild ./internal/engine ./internal/intunewin ./internal/intune ./internal/jamf"
+run = 'go test -run="^$" -bench=. -benchtime=1s ./internal/archive ./internal/apple ./internal/cas ./internal/diskimage ./internal/pkgbuild ./internal/engine ./internal/intunewin ./internal/intune ./internal/jamf'
 
 [tasks.bench-codspeed]
 tools = { "github:CodSpeedHQ/codspeed-go" = "v1.5.0" }
@@ -69,6 +69,7 @@ run = "golangci-lint run"
 run = "go fmt ./..."
 
 [tasks.fmt-check]
+shell = "sh -ec"
 run = '''
 unformatted=$(gofmt -l .) || exit 1
 test -z "$unformatted" || { printf '%s\n' "$unformatted"; exit 1; }

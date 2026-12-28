@@ -6,7 +6,7 @@ on:
   workflow_call:
     inputs:
       upload:
-        description: Upload the site for Pages deployment
+        description: Upload the site for GitHub Pages
         type: boolean
         default: false
 
@@ -19,7 +19,7 @@ env:
 
 jobs:
   build:
-    name: Build docs site
+    name: Build Docs
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -33,11 +33,11 @@ jobs:
         with:
           install_args: --locked node pnpm github:oxc-project/oxc
 
-      - name: Resolve pnpm store
+      - name: pnpm Store Path
         id: pnpm
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
-      - name: Cache pnpm store
+      - name: Cache pnpm Store
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.path }}
@@ -48,10 +48,10 @@ jobs:
         if: ${{ inputs.upload }}
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
-      - name: Build docs site
+      - name: Build Docs
         run: mise run docs
 
-      - name: Upload artifact
+      - name: Upload Artifact
         if: ${{ inputs.upload }}
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
