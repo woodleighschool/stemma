@@ -142,13 +142,15 @@ semantic rules before a resolver or destination handler runs, including locked
 requests. Destination `validate` requests carry no connection settings and skip
 these checks.
 
-Resource discovery validates the declaration. `stemma validate` sends it as
-written, so a field may hold an expression instead of its value; runs that acquire
-the resource send environment values evaluated. Route values without interpreting
-them, and check what a value means once it is concrete. Expression-bearing fields
-are checked again after evaluation. `run` receives preparation config, without
-source declarations or destination metadata. Resolver `validate` requests stop
-after configuration checks and perform no acquisition. Direct calls to typed
+Resource discovery receives the declaration as written in every command, so a field
+may hold an expression instead of its value. Route values without interpreting
+them. Stemma evaluates the inputs `discover` returns when it acquires them, and the
+preparation config when it prepares the resource, after checking the evaluated
+fields against the schema again. Both can name only the environment variables the
+declaration names outside its destinations; escape a literal `{{` that discovery
+adds. `run` receives concrete preparation config, without source declarations or
+destination metadata: check there what a value means. Resolver `validate` requests
+stop after configuration checks and perform no acquisition. Direct calls to typed
 resolvers supply effective config values.
 
 Defaults live in tags once; omitted values receive them while explicit zero,

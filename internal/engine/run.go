@@ -241,7 +241,7 @@ func (e *execution) begin(ctx context.Context) (err error) {
 	if e.opts.Method == "signature" {
 		derive = "signature"
 	}
-	e.plans, e.selected, err = discoverClosure(ctx, s.project, s.ops, e.roots, true, usesDestinations, derive)
+	e.plans, e.selected, err = discoverClosure(ctx, s.project, s.ops, e.roots, usesDestinations, derive)
 	if err != nil {
 		return err
 	}
@@ -296,6 +296,7 @@ func (e *execution) begin(ctx context.Context) (err error) {
 	done(nil)
 	inputs := declarations(e.plans, e.selected)
 	opts := e.opts.Lock
+	opts.Evaluate = s.ops.evaluateInput
 	opts.PreserveUnselected = len(e.opts.Resources) > 0 || len(e.opts.Profiles) > 0 || e.opts.ChangedSince != ""
 	opts.Retain = unselected(s.project.Resources, e.selected)
 	plugin.Logger(ctx).DebugContext(ctx, "Resources selected", "count", len(e.selected), "unselected", len(opts.Retain))

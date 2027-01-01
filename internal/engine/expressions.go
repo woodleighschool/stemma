@@ -1,76 +1,160 @@
 package engine
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"reflect"
+	"slices"
 	"strconv"
 
 	"github.com/woodleighschool/stemma/internal/config"
 	"github.com/woodleighschool/stemma/internal/expression"
+	"github.com/woodleighschool/stemma/plugin"
 )
 
 // resourceDeclaration composes the declaration a resource's kind discovers.
-// Evaluate resolves environment expressions for a run that acquires or
-// prepares the resource; otherwise they stay as written and no value is read.
-func resourceDeclaration(resource config.Resource, evaluate bool) (map[string]any, map[string]string, error) {
+// Its expressions stay as written: discovery describes the resource, and each
+// later step evaluates the values it uses.
+func resourceDeclaration(resource config.Resource) (map[string]any, error) {
 	raw := config.Merge(resource.Spec, nil)
-	references := schedulingReferences(resource, raw)
-	if err := literalReferences(references); err != nil {
-		return nil, nil, err
+	if err := literalReferences(schedulingReferences(resource, raw)); err != nil {
+		return nil, err
 	}
 	if err := expression.Check(raw, "env", "facts", "evidence", "inputs"); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	destinations, hasDestinations := raw["destinations"]
-	delete(raw, "destinations")
-	var bindings map[string]string
-	if deferredPreparation(resource) {
-		if value, ok := raw["inputs"]; ok {
-			if err := expression.Check(value, "env"); err != nil {
-				return nil, nil, fmt.Errorf("inputs: %w", err)
-			}
-			if evaluate {
-				resolved, err := expression.EvalWithEnvironment(value, nil)
-				if err != nil {
-					return nil, nil, fmt.Errorf("inputs: %w", err)
-				}
-				raw["inputs"] = resolved
-			}
-		}
-		preparation := config.Merge(raw, nil)
-		delete(preparation, "inputs")
-		if err := expression.Check(preparation, "env", "inputs"); err != nil {
-			return nil, nil, err
-		}
-		if evaluate {
-			var err error
-			bindings, err = expression.Environment(preparation)
-			if err != nil {
-				return nil, nil, err
-			}
-		}
-	} else {
-		if err := expression.Check(raw, "env"); err != nil {
-			return nil, nil, err
-		}
-		if evaluate {
-			resolved, err := expression.EvalWithEnvironment(raw, nil)
-			if err != nil {
-				return nil, nil, err
-			}
-			raw = resolved.(map[string]any)
-		}
+	settings := maps.Clone(raw)
+	delete(settings, "destinations")
+	if !evaluatesPreparation(resource) {
+		return raw, expression.Check(settings, "env")
 	}
-	if hasDestinations {
-		raw["destinations"] = destinations
+	if err := expression.Check(settings["inputs"], "env"); err != nil {
+		return nil, fmt.Errorf("inputs: %w", err)
 	}
-	if config.Fingerprint(references) != config.Fingerprint(schedulingReferences(resource, raw)) {
-		return nil, nil, fmt.Errorf("expressions cannot introduce or change scheduling references")
-	}
-	return raw, bindings, nil
+	delete(settings, "inputs")
+	return raw, expression.Check(settings, "env", "inputs")
 }
 
-func deferredPreparation(resource config.Resource) bool {
+// evaluatesPreparation reports a kind whose preparation settings can read its
+// acquired inputs, so it evaluates them itself.
+func evaluatesPreparation(resource config.Resource) bool {
 	return resource.APIVersion == "stemma/v1alpha1" && resource.Kind == "BuildMacPkg"
+}
+
+// checkVariables confines what a kind discovered to the environment variables
+// its declaration names. What destinations read stays with destinations.
+func checkVariables(declaration map[string]any, result plugin.ResourceResult) error {
+	settings := maps.Clone(declaration)
+	delete(settings, "destinations")
+	for _, scope := range []struct{ declared, discovered any }{
+		{settings, map[string]any{"inputs": result.Inputs, "config": result.Config, "subjects": result.Subjects}},
+		{declaration, result.Destinations},
+	} {
+		declared, err := expression.Variables(scope.declared)
+		if err != nil {
+			return err
+		}
+		data, err := json.Marshal(scope.discovered)
+		if err != nil {
+			return err
+		}
+		var discovered any
+		if err := json.Unmarshal(data, &discovered); err != nil {
+			return err
+		}
+		names, err := expression.Variables(discovered)
+		if err != nil {
+			return fmt.Errorf("discovered settings: %w", err)
+		}
+		for _, name := range names {
+			if !slices.Contains(declared, name) {
+				return fmt.Errorf("kind reads environment variable %q, which the declaration does not name there", name)
+			}
+		}
+	}
+	return nil
+}
+
+// evaluated resolves the environment expressions of a value's JSON fields. A
+// value without any is returned as it is.
+func evaluated[T any](value T) (T, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return value, err
+	}
+	var written any
+	if err := json.Unmarshal(data, &written); err != nil {
+		return value, err
+	}
+	resolved, err := expression.EvalWithEnvironment(written, nil)
+	if err != nil || reflect.DeepEqual(resolved, written) {
+		return value, err
+	}
+	if data, err = json.Marshal(resolved); err != nil {
+		return value, err
+	}
+	var result T
+	return result, json.Unmarshal(data, &result)
+}
+
+// evaluateInput resolves an input for its acquisition and checks the settings
+// its expressions supplied.
+func (o *operations) evaluateInput(ctx context.Context, input plugin.Input) (plugin.Input, error) {
+	resolved, err := evaluated(input)
+	if err != nil {
+		return input, err
+	}
+	resolved.Base = input.Base
+	if expression.Has(input.Config) {
+		err = o.validateInput(ctx, resolved)
+	}
+	return resolved, err
+}
+
+// evaluatePreparation resolves a resource's preparation settings, which must
+// then satisfy the kind's schema without the allowance for expressions.
+func (o *operations) evaluatePreparation(plan resourcePlan) (resourcePlan, error) {
+	if evaluatesPreparation(plan.Resource) {
+		var settings any
+		if err := json.Unmarshal(plan.Config, &settings); err != nil {
+			return plan, err
+		}
+		var err error
+		plan.Environment, err = expression.Environment(settings)
+		return plan, err
+	}
+	settings, err := evaluated(plan.Config)
+	if err != nil || bytes.Equal(settings, plan.Config) {
+		return plan, err
+	}
+	declaration, err := resourceDeclaration(plan.Resource)
+	if err != nil {
+		return plan, err
+	}
+	destinations, published := declaration["destinations"]
+	delete(declaration, "destinations")
+	if declaration, err = evaluated(declaration); err != nil {
+		return plan, err
+	}
+	if published {
+		declaration["destinations"] = destinations
+	}
+	data, err := json.Marshal(declaration)
+	if err != nil {
+		return plan, err
+	}
+	op, err := o.operation(plan.Operation)
+	if err != nil {
+		return plan, err
+	}
+	if err := o.validate(op.ConfigSchema, data, false); err != nil {
+		return plan, fmt.Errorf("config: %w", err)
+	}
+	plan.Config = settings
+	return plan, nil
 }
 
 // Scheduling references are resolved before acquisition and remain literal.

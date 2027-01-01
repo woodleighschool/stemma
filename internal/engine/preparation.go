@@ -170,6 +170,10 @@ func (e *execution) acquireAndBuild(ctx context.Context, p *preparationTask) {
 	plugin.Logger(ctx).DebugContext(ctx, "Executing resource")
 	acquireCtx := ctx
 	if e.opts.Method != "update" {
+		// Settings come first, so a missing value costs no download.
+		if plan, p.failure = e.session.ops.evaluatePreparation(plan); p.failure != nil {
+			return
+		}
 		acquireCtx = plugin.WithLogger(ctx, plugin.Logger(ctx).With("phase", "Acquire"))
 	}
 	p.entries, p.failure = e.locked.Acquire(acquireCtx, key)

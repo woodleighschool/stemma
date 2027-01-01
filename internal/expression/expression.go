@@ -175,18 +175,32 @@ func EvalWithEnvironment(value any, contexts map[string]any) (any, error) {
 // Environment captures only environment keys referenced by expressions. Missing
 // keys stay absent so optional lookups can use their fallback.
 func Environment(value any) (map[string]string, error) {
+	names, err := Variables(value)
+	if err != nil {
+		return nil, err
+	}
 	env := map[string]string{}
+	for _, name := range names {
+		if v, ok := os.LookupEnv(name); ok {
+			env[name] = v
+		}
+	}
+	return env, nil
+}
+
+// Variables returns the sorted environment keys referenced by a value's
+// expressions, without reading them.
+func Variables(value any) ([]string, error) {
+	found := map[string]bool{}
 	err := visitExpressions(value, func(part segment) {
 		for _, name := range part.variables {
-			if v, ok := os.LookupEnv(name); ok {
-				env[name] = v
-			}
+			found[name] = true
 		}
 	})
 	if err != nil {
 		return nil, err
 	}
-	return env, nil
+	return sortedKeys(found), nil
 }
 
 // environmentKeys records the literal key at each lookup. A dynamic key or

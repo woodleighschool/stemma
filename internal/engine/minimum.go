@@ -17,6 +17,9 @@ var macOSVersion = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 // preparation, so a changed declaration reuses prepared outputs.
 func minimumOS(artifact plugin.Artifact, declared string) (*plugin.MinimumOS, error) {
 	if declared != "" {
+		if !macOSVersion.MatchString(declared) {
+			return nil, fmt.Errorf("minimum_os %q is not a macOS version", declared)
+		}
 		return &plugin.MinimumOS{Version: declared, Origin: "software.minimum_os"}, nil
 	}
 	var candidates []plugin.MinimumOS

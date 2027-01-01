@@ -23,8 +23,10 @@ import (
 type resourcePlan struct {
 	plugin.ResourceResult
 
-	Resource    config.Resource
-	Operation   string
+	Resource  config.Resource
+	Operation string
+	// Environment holds the values of a kind that evaluates its own
+	// preparation settings.
 	Environment map[string]string
 }
 
@@ -96,25 +98,23 @@ func isRoot(resource config.Resource, profiles []string) bool {
 	return slices.ContainsFunc(resource.Profiles, func(profile string) bool { return slices.Contains(profiles, profile) })
 }
 
-// discoverClosure evaluates the requested resources and everything they
-// consume, and returns the evaluated plans alongside the roots' closure in
-// dependency-first order. Nothing outside the closure is evaluated, so a
+// discoverClosure discovers the requested resources and everything they
+// consume, and returns their plans alongside the roots' closure in
+// dependency-first order. Nothing outside the closure is discovered, so a
 // resource that fails its own operation contract cannot fail a run that does
-// not reach it. Environment reads the closure's environment values for a run
-// that acquires it. Destinations checks the destinations the closure publishes
-// to and evaluates their publication peers, for runs that use destinations;
-// peers only lend metadata, so their declarations always stay as written.
-func discoverClosure(ctx context.Context, p config.Project, ops *operations, roots []string, environment, destinations bool, derive string) (map[string]resourcePlan, []string, error) {
+// not reach it. Destinations checks the destinations the closure publishes to
+// and discovers their publication peers, for runs that use destinations.
+func discoverClosure(ctx context.Context, p config.Project, ops *operations, roots []string, destinations bool, derive string) (map[string]resourcePlan, []string, error) {
 	kinds := resourceKinds(ops)
 	plans := map[string]resourcePlan{}
-	// Callers reach evaluate with declared keys: selection resolves roots
+	// Callers reach discover with declared keys: selection resolves roots
 	// against the project, resource inputs name their producer before the walk
 	// follows it, and publication references are checked before they join it.
-	evaluate := func(key string, environment bool) error {
-		if _, evaluated := plans[key]; evaluated {
+	discover := func(key string) error {
+		if _, discovered := plans[key]; discovered {
 			return nil
 		}
-		plan, err := discoverResource(ctx, p, ops, kinds, key, p.Resources[key], environment, destinations, derive)
+		plan, err := discoverResource(ctx, p, ops, kinds, key, p.Resources[key], destinations, derive)
 		if err != nil {
 			return err
 		}
@@ -131,7 +131,7 @@ func discoverClosure(ctx context.Context, p config.Project, ops *operations, roo
 		if done[key] {
 			return nil
 		}
-		if err := evaluate(key, environment); err != nil {
+		if err := discover(key); err != nil {
 			return err
 		}
 		active[key] = true
@@ -156,7 +156,7 @@ func discoverClosure(ctx context.Context, p config.Project, ops *operations, roo
 		return plans, ordered, nil
 	}
 	// A publication reference contributes peer metadata to a destination in the
-	// closure, so its resource is evaluated without joining the run.
+	// closure, so its resource is discovered without joining the run.
 	// planDestinations owns whether the references themselves are valid.
 	for queue := slices.Clone(ordered); len(queue) > 0; {
 		key := queue[0]
@@ -165,13 +165,13 @@ func discoverClosure(ctx context.Context, p config.Project, ops *operations, roo
 			references, _ := publicationReferences(destinationMetadata(plans[key].Destinations[destination]))
 			for _, reference := range references {
 				peer := reference.Key()
-				if _, evaluated := plans[peer]; evaluated {
+				if _, discovered := plans[peer]; discovered {
 					continue
 				}
 				if _, declared := p.Resources[peer]; !declared {
 					continue
 				}
-				if err := evaluate(peer, false); err != nil {
+				if err := discover(peer); err != nil {
 					return nil, nil, err
 				}
 				queue = append(queue, peer)
@@ -192,12 +192,12 @@ func resourceKinds(ops *operations) map[plugin.ResourceKind]plugin.Operation {
 	return kinds
 }
 
-// discoverResource evaluates one resource against its registered kind and
+// discoverResource reads one resource through its registered kind and
 // validates everything the declaration owns: its configuration, the resolvers
 // of its non-resource inputs, the resources it consumes and the destinations it
 // publishes to, when the run uses them.
-func discoverResource(ctx context.Context, p config.Project, ops *operations, kinds map[plugin.ResourceKind]plugin.Operation, key string, r config.Resource, environment, destinations bool, derive string) (resourcePlan, error) {
-	plan, err := discoverKind(ctx, ops, kinds, key, r, environment, derive)
+func discoverResource(ctx context.Context, p config.Project, ops *operations, kinds map[plugin.ResourceKind]plugin.Operation, key string, r config.Resource, destinations bool, derive string) (resourcePlan, error) {
+	plan, err := discoverKind(ctx, ops, kinds, key, r, derive)
 	if err != nil {
 		return resourcePlan{}, err
 	}
@@ -250,10 +250,9 @@ func discoverResource(ctx context.Context, p config.Project, ops *operations, ki
 }
 
 // discoverKind has a resource's registered kind read its declaration, checked
-// against the kind's schema. Without the environment, the kind discovers the
-// declaration as written and values that hold expressions are checked by
-// schema alone.
-func discoverKind(ctx context.Context, ops *operations, kinds map[plugin.ResourceKind]plugin.Operation, key string, r config.Resource, environment bool, derive string) (resourcePlan, error) {
+// against the kind's schema. The kind discovers the declaration as written, so
+// every command sees the same inputs and none needs a value only to read it.
+func discoverKind(ctx context.Context, ops *operations, kinds map[plugin.ResourceKind]plugin.Operation, key string, r config.Resource, derive string) (resourcePlan, error) {
 	kind := plugin.ResourceKind{APIVersion: r.APIVersion, Kind: r.Kind}
 	op, ok := kinds[kind]
 	if !ok {
@@ -265,7 +264,7 @@ func discoverKind(ctx context.Context, ops *operations, kinds map[plugin.Resourc
 	if err := ops.check(op.Name, true); err != nil {
 		return resourcePlan{}, err
 	}
-	declaration, bindings, err := resourceDeclaration(r, environment)
+	declaration, err := resourceDeclaration(r)
 	if err != nil {
 		return resourcePlan{}, fmt.Errorf("resource %s: %w", key, err)
 	}
@@ -274,7 +273,7 @@ func discoverKind(ctx context.Context, ops *operations, kinds map[plugin.Resourc
 		return resourcePlan{}, err
 	}
 	var result plugin.ResourceResult
-	if err := ops.validate(op.ConfigSchema, encoded, !environment || deferredPreparation(r)); err != nil {
+	if err := ops.validate(op.ConfigSchema, encoded, true); err != nil {
 		return resourcePlan{}, fmt.Errorf("resource %s config: %w", key, err)
 	}
 	if err := ops.call(ctx, op.Name, "discover", plugin.ResourceRequest[json.RawMessage]{Config: encoded, Identity: r.Reference(), Derive: derive}, &result); err != nil {
@@ -283,7 +282,10 @@ func discoverKind(ctx context.Context, ops *operations, kinds map[plugin.Resourc
 	if len(result.Config) == 0 {
 		return resourcePlan{}, fmt.Errorf("resource %s: kind did not return preparation configuration", key)
 	}
-	return resourcePlan{Resource: r, Operation: op.Name, ResourceResult: result, Environment: bindings}, nil
+	if err := checkVariables(declaration, result); err != nil {
+		return resourcePlan{}, fmt.Errorf("resource %s: %w", key, err)
+	}
+	return resourcePlan{Resource: r, Operation: op.Name, ResourceResult: result}, nil
 }
 
 // preflight checks the runner requirements of what the selected resources

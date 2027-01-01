@@ -57,6 +57,8 @@ type Options struct {
 	PreserveUnselected bool
 	// Retain keeps these reviewed resources when the run did not select them.
 	Retain []string
+	// Evaluate resolves the values a declared input needs to be acquired.
+	Evaluate func(context.Context, plugin.Input) (plugin.Input, error)
 }
 
 // frozen reports whether the run consumes the reviewed lock as it is.
@@ -688,6 +690,12 @@ func (u *Update) ReadInput(ctx context.Context, resource, name string) (source.E
 		return entry, nil
 	}
 	ctx = plugin.WithLogger(ctx, plugin.Logger(ctx).With("input", name))
+	if u.opts.Evaluate != nil {
+		var err error
+		if input, err = u.opts.Evaluate(ctx, input); err != nil {
+			return source.Entry{}, fmt.Errorf("input %s: %w", name, err)
+		}
+	}
 	done := plugin.Stage(ctx, "Acquiring input")
 	entry, hit, err := u.acquire(ctx, resource, input, u.old.Inputs[resource][name])
 	detail := entry.Content.Filename

@@ -105,14 +105,19 @@ value. Dynamic keys and the whole `env` map are rejected.
 
 Plugin declarations resolve while loading, because the plugins define the
 contracts the rest of the catalog is checked against. Every other value resolves
-when a command uses it, so a missing environment variable fails only the
-commands that need it:
+in the step that uses it, so a command needs only the environment variables of
+the steps it reaches:
 
-- a resource's source and preparation fields when a run acquires or prepares it;
+- a resource's inputs when a run acquires them;
+- its preparation fields when a run prepares it, so `update` needs none of them;
 - destination metadata after preparation, and its environment values only when
   `plan` or `apply` publishes;
 - destination connection settings when `plan` or `apply` connects;
 - source-control settings when `stemma reconcile` connects.
+
+A variable missing from a resource's inputs or preparation fields fails that
+resource and those that consume it. One missing from a destination connection
+stops the run before it acquires anything.
 
 `BuildMacPkg` resolves package fields, payload and script entries after acquiring
 its inputs. Facts cannot select what must be acquired before those facts exist.

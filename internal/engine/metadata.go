@@ -20,8 +20,12 @@ func resolveMetadata(software plugin.ResourceResult, native map[string]any, fact
 		selected[subject.ID] = subject
 	}
 	if slices.Contains(roots, "facts") {
-		for _, name := range sortedKeys(software.Subjects) {
-			subject, err := plugin.SelectSubject(facts, software.Subjects[name])
+		selectors, err := evaluated(software.Subjects)
+		if err != nil {
+			return nil, nil, fmt.Errorf("subjects: %w", err)
+		}
+		for _, name := range sortedKeys(selectors) {
+			subject, err := plugin.SelectSubject(facts, selectors[name])
 			if err != nil {
 				return nil, nil, fmt.Errorf("subject %s: %w", name, err)
 			}

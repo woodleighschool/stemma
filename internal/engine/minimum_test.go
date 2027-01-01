@@ -49,6 +49,9 @@ func TestMinimumOSIsDeclaredOrTheLatestRequirement(t *testing.T) {
 	if _, err := minimumOS(withApp(plugin.Artifact{}, "${MACOSX_DEPLOYMENT_TARGET}"), ""); err == nil {
 		t.Fatal("an unreadable application requirement was ignored")
 	}
+	if _, err := minimumOS(plugin.Artifact{}, "{{ env.MINIMUM }}"); err == nil {
+		t.Fatal("published a declared requirement that is not a version")
+	}
 }
 
 const minimumProject = `apiVersion: stemma/v1alpha1

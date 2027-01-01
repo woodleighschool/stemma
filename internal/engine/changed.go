@@ -194,7 +194,7 @@ func preparationOf(ctx context.Context, ops *operations, kinds map[plugin.Resour
 	if !ok {
 		return preparation{}, ops.missing("no installed operation registers this apiVersion and kind")
 	}
-	declaration, _, err := resourceDeclaration(r, false)
+	declaration, err := resourceDeclaration(r)
 	if err != nil {
 		return preparation{}, err
 	}

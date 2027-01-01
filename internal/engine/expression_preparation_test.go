@@ -129,10 +129,8 @@ func TestResourceExpressionsKeepSchedulingReferencesLiteral(t *testing.T) {
 		"{{ {'resolver': 'http', 'url': 'https://example.invalid/app.pkg'} }}",
 	} {
 		resource := config.Resource{APIVersion: "stemma/v1alpha1", Kind: "MacSoftware", Spec: map[string]any{"source": source}}
-		for _, evaluate := range []bool{false, true} {
-			if _, _, err := resourceDeclaration(resource, evaluate); err == nil {
-				t.Fatalf("accepted expression-generated scheduling reference with evaluate=%t: %v", evaluate, source)
-			}
+		if _, err := resourceDeclaration(resource); err == nil {
+			t.Fatalf("accepted expression-generated scheduling reference: %v", source)
 		}
 	}
 }
@@ -160,10 +158,8 @@ func TestResourceExpressionsTreatFileNamesAndProviderSettingsAsData(t *testing.T
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			for _, evaluate := range []bool{false, true} {
-				if _, _, err := resourceDeclaration(resource, evaluate); err != nil {
-					t.Fatalf("ordinary data was treated as a scheduling reference with evaluate=%t: %v", evaluate, err)
-				}
+			if _, err := resourceDeclaration(resource); err != nil {
+				t.Fatalf("ordinary data was treated as a scheduling reference: %v", err)
 			}
 		})
 	}
@@ -197,10 +193,8 @@ func TestResourceExpressionsKeepScopedInputAndOutputReferencesLiteral(t *testing
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			for _, evaluate := range []bool{false, true} {
-				if _, _, err := resourceDeclaration(resource, evaluate); err == nil {
-					t.Fatalf("accepted computed scheduling reference with evaluate=%t", evaluate)
-				}
+			if _, err := resourceDeclaration(resource); err == nil {
+				t.Fatalf("accepted computed scheduling reference")
 			}
 		})
 	}

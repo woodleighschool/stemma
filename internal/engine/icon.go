@@ -316,7 +316,7 @@ func iconFrom(ctx context.Context, opts Options, report *Report) error {
 	if _, builtin := kinds[plugin.ResourceKind{APIVersion: resource.APIVersion, Kind: resource.Kind}]; !builtin {
 		return fmt.Errorf("resource %s: from supports only built-in kinds", key)
 	}
-	plan, err := discoverKind(ctx, ops, kinds, key, resource, false, "")
+	plan, err := discoverKind(ctx, ops, kinds, key, resource, "")
 	if err != nil {
 		return err
 	}

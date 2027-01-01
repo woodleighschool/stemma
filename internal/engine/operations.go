@@ -80,7 +80,7 @@ func ValidateProject(ctx context.Context, opts Options) (err error) {
 	defer cleanup()
 	// Validation answers whether the whole catalog is valid, so every declared
 	// resource is a root, including the suspended resources that runs skip.
-	plans, selected, err := discoverClosure(ctx, p, ops, sortedKeys(p.Resources), false, true, "")
+	plans, selected, err := discoverClosure(ctx, p, ops, sortedKeys(p.Resources), true, "")
 	if err != nil {
 		return err
 	}
