@@ -92,8 +92,12 @@ func (c *cli) cacheCommand() *cobra.Command {
 		}
 		var text strings.Builder
 		style := newTextStyle(c.out)
-		writeFields(&text, style, "", "Cache", [][2]string{{"Path", store.Dir}, {"Budget", budget}, {"Recent-use protection", fmt.Sprintf("%g hours", cas.Grace.Hours())}})
-		style.writeHeading(&text, "  ", changes.Line{{Role: changes.Plain, Text: "Retained"}}, changes.Line{{Role: changes.Plain, Text: humanize.IBytes(uint64(max(0, usage.Retained)))}})
+		writeFields(&text, style, "", "Cache", [][2]string{
+			{"Path", store.Dir},
+			{"Budget", budget},
+			{"Recent-use protection", fmt.Sprintf("%g hours", cas.Grace.Hours())},
+			{"Retained", humanize.IBytes(uint64(max(0, usage.Retained)))},
+		})
 		writeFields(&text, style, "    ", "", [][2]string{{"Objects", humanize.IBytes(uint64(max(0, usage.Objects)))}, {"Materialized copies", humanize.IBytes(uint64(max(0, usage.Materialized)))}, {"Metadata", humanize.IBytes(uint64(max(0, usage.Metadata)))}})
 		writeFields(&text, style, "  ", "", [][2]string{{"Temporary work", humanize.IBytes(uint64(max(0, usage.Work)))}})
 		_, err = io.WriteString(c.out, text.String())

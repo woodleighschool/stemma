@@ -357,12 +357,11 @@ keeps field names and counts and withholds values, plugin progress and error
 details. This applies to verbose and JSON output too. Pull requests always
 omit changed field values.
 
-Colour reinforces the text, which reads the same without it: new values are
-green, earlier values and unchanged resources subdued, changes worth a second
-look yellow, failures red and blocked outcomes yellow.
-Active resource titles are bold magenta. Completed titles, destination names,
-field labels and progress text use the terminal's normal colour. The result mark
-carries the success or failure colour.
+In a terminal, resource titles are bold and turn magenta while work is in
+progress. Field labels are cyan. Earlier values and unchanged resources are
+dimmed. Green marks new values, yellow flags changes worth a second look or
+blocked work, and red marks failures. Redirected reports omit colour and
+keep long fields on one line.
 
 `--json` writes one document holding every selected resource: its `status`
 (`changed`, `unchanged`, `failed`, `blocked`, or `skipped` with a `reason`), the

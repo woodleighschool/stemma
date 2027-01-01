@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 	"testing"
@@ -33,12 +34,20 @@ func TestWrappedReportsKeepOwnersAndCompleteValues(t *testing.T) {
 		}},
 		{Destination: "jamf", Status: engine.StatusFailed, Error: message + "\n" + pathError},
 	}}
+	rows := (&commandOutput{verbose: true}).resourceRows("apply", resource)
+	redirected := renderRows(newTextStyle(io.Discard), resourceName(resource), resource.Status, rows)
+	if !strings.Contains(redirected, "url: "+before+" → "+after+"\n") {
+		t.Fatalf("redirected field split across lines:\n%s", redirected)
+	}
 	ansi := regexp.MustCompile(`\x1b\[[0-9;]*m`)
 	compact := func(value string) string { return strings.Join(strings.Fields(value), "") }
 	for _, width := range []int{48, 100} {
 		for _, colour := range []bool{false, true} {
 			t.Run(fmt.Sprintf("width=%d/colour=%t", width, colour), func(t *testing.T) {
-				text := renderRows(textStyle{enabled: colour, width: width}, resourceName(resource), resource.Status, (&commandOutput{verbose: true}).resourceRows("apply", resource))
+				text := renderRows(textStyle{enabled: colour, width: width}, resourceName(resource), resource.Status, rows)
+				if strings.Contains(text, "url:\x1b[") != colour {
+					t.Fatalf("expected field styling to end at the wrapped label (colour=%t): %q", colour, text)
+				}
 				plain := ansi.ReplaceAllString(text, "")
 				for _, want := range []string{"MacSoftware/example", "intune", "jamf", "url", "script"} {
 					if !strings.Contains(plain, want) {

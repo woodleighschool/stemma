@@ -411,7 +411,7 @@ func TestResourceNoticesAppearOnceForUnchangedResources(t *testing.T) {
 					t.Fatalf("report=%s stderr=%s", &out, &diagnostic)
 				}
 			} else if want := "! MacSoftware/foo:\n  Source has no signature expectation\n  Run `stemma signature MacSoftware/foo` to derive one.\n" +
-				"! MacSoftware/foo:\n  Developer ID signature has no secure timestamp; certificate validity at signing time cannot be\n  established\n"; diagnostic.String() != want {
+				"! MacSoftware/foo:\n  Developer ID signature has no secure timestamp; certificate validity at signing time cannot be established\n"; diagnostic.String() != want {
 				t.Fatalf("stderr=%q want=%q", diagnostic.String(), want)
 			}
 		})

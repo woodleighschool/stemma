@@ -32,7 +32,7 @@ func terminalOutput(out io.Writer) bool {
 }
 
 func newTextStyle(out io.Writer) textStyle {
-	width := 100
+	var width int
 	if writer, ok := out.(finalWriter); ok {
 		out = writer.Writer
 	}
@@ -69,13 +69,6 @@ func (s textStyle) resultHeading(text string, status engine.Status) changes.Line
 	return changes.Line{{Role: role, Text: mark}, {Role: changes.Plain, Text: " "}, {Role: changes.Strong, Text: text}}
 }
 
-func (s textStyle) columns() int {
-	if s.width > 0 {
-		return s.width
-	}
-	return 100
-}
-
 func (s textStyle) writeHeading(out *strings.Builder, indent string, label, summary changes.Line) {
 	line := append(changes.Line{}, label...)
 	if indent != "" {
@@ -85,9 +78,9 @@ func (s textStyle) writeHeading(out *strings.Builder, indent string, label, summ
 			}
 		}
 	}
-	line = append(line, changes.Span{Role: line[len(line)-1].Role, Text: ":"})
+	line[len(line)-1].Text += ":"
 	if len(summary) > 0 {
-		if runewidth.StringWidth(indent+line.String()+" "+summary.String()) >= s.columns() {
+		if s.width > 0 && runewidth.StringWidth(indent+line.String()+" "+summary.String()) >= s.width {
 			s.writeLine(out, indent, line)
 			s.writeLine(out, indent+"  ", summary)
 			return
@@ -104,6 +97,10 @@ func (s textStyle) writeLine(out *strings.Builder, indent string, line changes.L
 	if len(line) == 0 {
 		return
 	}
+	if s.width == 0 {
+		out.WriteString(indent + s.line(line) + "\n")
+		return
+	}
 	plain := line.String()
 	spaces := len(plain) - len(strings.TrimLeft(plain, " "))
 	_, line = splitLine(line, spaces)
@@ -113,7 +110,7 @@ func (s textStyle) writeLine(out *strings.Builder, indent string, line changes.L
 		return
 	}
 	plain = line.String()
-	if runewidth.StringWidth(indent+plain) >= s.columns() && line[0].Role == changes.Label && strings.HasSuffix(line[0].Text, ": ") {
+	if runewidth.StringWidth(indent+plain) >= s.width && line[0].Role == changes.Label && strings.HasSuffix(line[0].Text, ": ") {
 		s.writeLine(out, indent, changes.Line{{Role: changes.Label, Text: strings.TrimSuffix(line[0].Text, " ")}})
 		if len(line) == 4 && line[1].Role == changes.Old && strings.HasSuffix(line[1].Text, " →") && line[3].Role == changes.New {
 			s.writeLine(out, indent+"  ", changes.Line{{Role: changes.Old, Text: "- " + strings.TrimSuffix(line[1].Text, " →")}})
@@ -134,7 +131,7 @@ func (s textStyle) writeLine(out *strings.Builder, indent string, line changes.L
 		if end < 0 {
 			end = len(plain)
 		}
-		count := len(runewidth.Truncate(plain[:end], max(1, s.columns()-runewidth.StringWidth(indent)-1), ""))
+		count := len(runewidth.Truncate(plain[:end], max(1, s.width-runewidth.StringWidth(indent)-1), ""))
 		skip := 0
 		if count < end {
 			space := strings.LastIndexByte(plain[:count], ' ')
@@ -187,7 +184,7 @@ var roleColors = map[changes.Role][]color.Attribute{
 	changes.Notable: {color.FgHiYellow},
 	changes.Failure: {color.FgHiRed},
 	changes.Blocked: {color.FgHiYellow},
-	changes.Label:   nil,
+	changes.Label:   {color.FgCyan},
 	changes.Added:   {color.FgGreen},
 	changes.Removed: {color.FgRed},
 	changes.Strong:  {color.Bold},

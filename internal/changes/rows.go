@@ -211,7 +211,7 @@ func fieldLines(before, after map[string]any, verbose bool) []Line {
 		}
 		if key == "declaration" || key == "origin" && !verbose {
 			if !reflect.DeepEqual(a, b) {
-				lines = append(lines, Line{{Label, key + " changed"}})
+				lines = append(lines, Line{{Plain, key + " changed"}})
 			}
 			continue
 		}

@@ -30,7 +30,7 @@ func PublicationRow(p engine.Publication, verbose bool) Row {
 			continue
 		}
 		label := "upload " + Text(u.Name)
-		upload := Line{{Label, label}}
+		upload := Line{{Plain, label}}
 		if verbose && u.Filename != "" && (p.Error != "" || u.Filename != p.Version) {
 			upload = Line{{Label, label + ": "}, {Plain, Text(u.Filename)}}
 		}
