@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.13.1](https://github.com/woodleighschool/stemma/compare/v0.13.0...v0.13.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **cli:** highlight fields and keep piped values intact ([9e21ebf](https://github.com/woodleighschool/stemma/commit/9e21ebf0794cb28a35c781c0c26ebed7ccbbec53))
+* **engine:** read environment values only in the steps that use them ([0a39a63](https://github.com/woodleighschool/stemma/commit/0a39a63f36486ab57a81196192703c1e804d64a0))
+* **go:** update module charm.land/bubbletea/v2 (v2.4.1 → v2.4.2) ([#438](https://github.com/woodleighschool/stemma/issues/438)) ([ec41d71](https://github.com/woodleighschool/stemma/commit/ec41d7190fa32133af9d1bb1d5552114f71ed3d4))
+* **go:** update module github.com/bmatcuk/doublestar/v4 (v4.10.7 → v4.10.9) ([#431](https://github.com/woodleighschool/stemma/issues/431)) ([d65327c](https://github.com/woodleighschool/stemma/commit/d65327c4310d37b810ceb33ebc4f7605c0c7036a))
+* **go:** update module github.com/ncruces/go-sqlite3 (v0.39.0 → v0.39.1) ([#433](https://github.com/woodleighschool/stemma/issues/433)) ([8e04ef4](https://github.com/woodleighschool/stemma/commit/8e04ef4ef83c564bc737f0874590513887f4b1b4))
+
 ## [0.13.0](https://github.com/woodleighschool/stemma/compare/v0.12.4...v0.13.0) (2026-12-27)
 
 
